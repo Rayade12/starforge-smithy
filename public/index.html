@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16122b">
+  <title>별빛 대장간</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9C%A8%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <h1>별빛 대장간</h1>
+      <div class="res">
+        <span class="chip" title="골드"><i class="coin"></i> <b id="gold">0</b></span>
+        <span class="chip" title="별조각">⭐ <b id="stars">0</b></span>
+        <button id="mute" class="icon" aria-label="소리">🔊</button>
+      </div>
+    </header>
+
+    <section class="anvil" id="anvil">
+      <div class="stage">
+        <div class="weapon" id="weaponArt"></div>
+        <div class="sparks" id="sparks"></div>
+      </div>
+      <div class="wname" id="wname">-</div>
+      <div class="chips center" id="wstats"></div>
+      <div class="odds" id="odds" aria-label="결과 확률"></div>
+      <div class="legend" id="legend"></div>
+      <div class="toggles" id="toggles">
+        <button class="tgl" id="tShield" aria-pressed="false" title="별빛 보호막"></button>
+        <button class="tgl" id="tWard" aria-pressed="false" title="보호 주문서"></button>
+        <button class="tgl" id="tLuck" aria-pressed="false" title="행운 부적"></button>
+      </div>
+      <div class="actions">
+        <button id="enchantBtn" class="primary"><span id="enchantLabel">강화</span><span class="chips" id="cost"></span></button>
+        <button id="sellBtn" class="ghost" title="판매"></button>
+      </div>
+      <div class="result" id="result" role="status" aria-live="polite"></div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="rack" class="on">보관대</button>
+      <button role="tab" data-tab="shop">상점</button>
+      <button role="tab" data-tab="hunt">사냥</button>
+      <button role="tab" data-tab="craft">공방</button>
+      <button role="tab" data-tab="codex">도감</button>
+      <button role="tab" data-tab="stats">기록</button>
+    </nav>
+    <section class="panel" id="panel"></section>
+
+    <footer class="foot"><button id="resetBtn" class="link">↺ 처음부터</button></footer>
+  </div>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalMsg">
+      <div id="modalArt"></div>
+      <p id="modalMsg"></p>
+      <div class="actions">
+        <button id="modalNo" class="ghost">취소</button>
+        <button id="modalYes" class="primary">확인</button>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="game.js"></script>
+</body>
+</html>

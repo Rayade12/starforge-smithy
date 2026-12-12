@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "_note": "별빛 대장간 게임 수치. levels[n] 은 +n 에서 +(n+1) 로 강화할 때의 값입니다. success 는 성공 확률(%), failDown/failDestroy 는 '실패했을 때' 단계 하락/파괴로 이어질 비율(%), 나머지는 단계 유지입니다.",
+  "start": { "gold": 300, "stars": 12, "weapons": ["twig"] },
+  "starterWeapon": "twig",
+  "maxLevel": 20,
+  "rackSize": 8,
+  "atkPerLevel": 0.3,
+  "sellGrowth": 1.45,
+  "destroyRefundStarsPerLevel": 1,
+  "pity": { "perFail": 2, "max": 20, "_note": "같은 무기가 연속 실패할 때마다 성공 확률 +perFail%, 최대 +max%. 성공하면 초기화." },
+  "shield": { "costRatio": 0.5, "_note": "별빛 보호막: 켜 두면 파괴가 단계 하락으로 바뀝니다. 파괴 가능 단계(+10 이상)에서만 추가 비용 = 무기 상점가 × costRatio 골드." },
+  "codex": {
+    "milestones": [5, 10, 15, 20],
+    "sellBonusPerPoint": 0.03,
+    "successBonusPerPoint": 0.25,
+    "_note": "무기 종류마다 +5/+10/+15/+20 에 처음 도달하면 도감 점수 1점. 점수 1점당 판매가 +3%, 성공 확률 +0.25%."
+  },
+  "levels": [
+    { "success": 95, "failDown": 0,  "failDestroy": 0,  "goldMult": 1,   "stars": 1 },
+    { "success": 90, "failDown": 0,  "failDestroy": 0,  "goldMult": 1.3, "stars": 1 },
+    { "success": 85, "failDown": 0,  "failDestroy": 0,  "goldMult": 1.7, "stars": 1 },
+    { "success": 80, "failDown": 0,  "failDestroy": 0,  "goldMult": 2.2, "stars": 1 },
+    { "success": 75, "failDown": 0,  "failDestroy": 0,  "goldMult": 2.8, "stars": 2 },
+    { "success": 70, "failDown": 30, "failDestroy": 0,  "goldMult": 3.5, "stars": 2 },
+    { "success": 65, "failDown": 35, "failDestroy": 0,  "goldMult": 4.4, "stars": 2 },
+    { "success": 60, "failDown": 40, "failDestroy": 0,  "goldMult": 5.5, "stars": 2 },
+    { "success": 55, "failDown": 45, "failDestroy": 0,  "goldMult": 7,   "stars": 3 },
+    { "success": 50, "failDown": 50, "failDestroy": 0,  "goldMult": 9,   "stars": 3 },
+    { "success": 45, "failDown": 50, "failDestroy": 15, "goldMult": 11,  "stars": 3 },
+    { "success": 40, "failDown": 50, "failDestroy": 20, "goldMult": 14,  "stars": 4 },
+    { "success": 35, "failDown": 50, "failDestroy": 25, "goldMult": 18,  "stars": 4 },
+    { "success": 30, "failDown": 50, "failDestroy": 30, "goldMult": 23,  "stars": 5 },
+    { "success": 28, "failDown": 50, "failDestroy": 35, "goldMult": 29,  "stars": 5 },
+    { "success": 25, "failDown": 50, "failDestroy": 40, "goldMult": 37,  "stars": 6 },
+    { "success": 22, "failDown": 50, "failDestroy": 45, "goldMult": 47,  "stars": 6 },
+    { "success": 20, "failDown": 45, "failDestroy": 50, "goldMult": 60,  "stars": 7 },
+    { "success": 18, "failDown": 40, "failDestroy": 55, "goldMult": 76,  "stars": 8 },
+    { "success": 15, "failDown": 35, "failDestroy": 60, "goldMult": 97,  "stars": 10 }
+  ],
+  "weapons": [
+    { "id": "twig",    "name": "나뭇가지 단검", "shape": "dagger",     "price": 30,     "sellBase": 12,     "enchantBase": 5,     "atk": 3,   "color": "#b98a5a" },
+    { "id": "iron",    "name": "무쇠 장검",     "shape": "sword",      "price": 400,    "sellBase": 160,    "enchantBase": 32,    "atk": 8,   "color": "#9aa3ad" },
+    { "id": "moon",    "name": "달빛 도끼",     "shape": "axe",        "price": 2500,   "sellBase": 1000,   "enchantBase": 200,   "atk": 20,  "color": "#c9d7ee" },
+    { "id": "crystal", "name": "수정 지팡이",   "shape": "staff",      "price": 15000,  "sellBase": 6000,   "enchantBase": 1200,  "atk": 50,  "color": "#7fd6e8" },
+    { "id": "ember",   "name": "불씨 창",       "shape": "spear",      "price": 90000,  "sellBase": 36000,  "enchantBase": 7200,  "atk": 130, "color": "#ff8a4c" },
+    { "id": "comet",   "name": "혜성 대검",     "shape": "greatsword", "price": 600000, "sellBase": 240000, "enchantBase": 48000, "atk": 350, "color": "#ffd76a" }
+  ],
+  "hunt": {
+    "cooldownMs": 1200,
+    "winScale": 60,
+    "minChance": 5,
+    "maxChance": 95,
+    "_note": "이길 확률 = 공격력 / 지역 힘 × winScale (%), minChance~maxChance 사이로 자릅니다.",
+    "drops": {
+      "materialChance": 20,
+      "materialAmount": [1, 2],
+      "weaponChance": 2,
+      "weaponBonusChance": 30,
+      "weaponBonusMax": 3,
+      "_note": "이겼을 때만 굴립니다. 재료 materialChance%, 무기 weaponChance% (따로 굴림). 무기는 weaponBonusChance% 확률로 +1~+weaponBonusMax 로 나옵니다. 보관대가 가득 차면 판매가만큼 골드로 받습니다."
+    },
+    "areas": [
+      { "id": "meadow", "name": "솜털 들판", "power": 5,    "gold": [5, 12],      "stars": [1, 2],  "materials": ["scrap"],              "weapons": ["twig", "iron"] },
+      { "id": "fog",    "name": "안개 숲",   "power": 30,   "gold": [25, 50],     "stars": [2, 3],  "materials": ["scrap", "moondust"],  "weapons": ["iron", "moon"] },
+      { "id": "cave",   "name": "수정 동굴", "power": 150,  "gold": [120, 240],   "stars": [3, 5],  "materials": ["moondust", "shard"],  "weapons": ["moon", "crystal"] },
+      { "id": "nest",   "name": "잿빛 둥지", "power": 800,  "gold": [700, 1400],  "stars": [5, 8],  "materials": ["shard", "cinder"],    "weapons": ["crystal", "ember"] },
+      { "id": "tower",  "name": "별의 탑",   "power": 4000, "gold": [4000, 8000], "stars": [8, 12], "materials": ["cinder", "cometbit"], "weapons": ["ember", "comet"] }
+    ]
+  },
+  "materials": [
+    { "id": "scrap",    "name": "낡은 쇳조각", "color": "#9aa3ad" },
+    { "id": "moondust", "name": "달빛 가루",   "color": "#c9d7ee" },
+    { "id": "shard",    "name": "수정 파편",   "color": "#7fd6e8" },
+    { "id": "cinder",   "name": "불씨 결정",   "color": "#ff8a4c" },
+    { "id": "cometbit", "name": "혜성 조각",   "color": "#ffd76a" }
+  ],
+  "items": {
+    "luck": { "name": "행운 부적",   "bonus": 10, "_note": "다음 강화 1번 성공 확률 +bonus%. 켜 두면 어느 단계에서든 1개 소모." },
+    "ward": { "name": "보호 주문서", "_note": "다음 강화 1번 파괴 → 하락 (보호막 골드 없이). 파괴 가능 단계에서만 1개 소모." }
+  },
+  "recipes": [
+    { "id": "r-luck",    "makes": { "item": "luck" },      "gold": 100,    "materials": { "scrap": 4, "moondust": 2 } },
+    { "id": "r-ward",    "makes": { "item": "ward" },      "gold": 300,    "materials": { "moondust": 3, "shard": 2 } },
+    { "id": "r-iron",    "makes": { "weapon": "iron" },    "gold": 120,    "materials": { "scrap": 6 } },
+    { "id": "r-moon",    "makes": { "weapon": "moon" },    "gold": 800,    "materials": { "scrap": 6, "moondust": 6 } },
+    { "id": "r-crystal", "makes": { "weapon": "crystal" }, "gold": 5000,   "materials": { "moondust": 8, "shard": 6 } },
+    { "id": "r-ember",   "makes": { "weapon": "ember" },   "gold": 30000,  "materials": { "shard": 8, "cinder": 6 } },
+    { "id": "r-comet",   "makes": { "weapon": "comet" },   "gold": 200000, "materials": { "cinder": 8, "cometbit": 6 } }
+  ]
+}

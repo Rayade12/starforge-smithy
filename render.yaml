@@ -1,0 +1,13 @@
+# Render 블루프린트: 별빛 대장간 웹 서비스 하나를 만듭니다.
+# 비밀 값은 없습니다. 저장은 플레이어 브라우저(localStorage)에만 합니다.
+services:
+  - type: web
+    name: starforge-smithy
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production

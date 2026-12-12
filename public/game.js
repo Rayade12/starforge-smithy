@@ -1,0 +1,507 @@
+// 별빛 대장간 — 화면과 입력. 규칙은 logic.js, 수치는 data/balance.json, 그림은 art.js.
+// 화면 원칙: 설명 문장 없이 짧은 글자 · 숫자 · 아이콘 · 막대 · 흐림으로 뜻을 전합니다.
+import * as L from './logic.js';
+import { weaponSvg, glowTier, materialSvg, itemSvg, monsterArt, icon, artUrl, loadArt } from './art.js';
+
+const SAVE_KEY = 'starforge-save-v1';
+const PREF_KEY = 'starforge-prefs';
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
+const pct = (n) => (Math.round(n * 10) / 10).toString() + '%';
+const COIN = '<i class="coin"></i>';
+const chip = (html, cls = '') => `<span class="chip ${cls}">${html}</span>`;
+const coinChip = (n, cls = '') => chip(`${COIN}${fmt(n)}`, cls);
+const starChip = (n, cls = '') => chip(`⭐${fmt(n)}`, cls);
+const atkChip = (n) => chip(`${icon('atk', 12)}${fmt(n)}`);
+
+let B; // 수치표
+let S; // 상태
+let tab = 'rack';
+let busy = false;
+let huntReadyAt = 0;
+let arenaArea = null; // 전투 화면에 띄울 사냥터
+const huntLog = []; // 최근 사냥 결과 (화면용, 저장 안 함)
+let prefs = { muted: false, protect: false, ward: false, luck: false };
+
+// ---------- 저장 ----------
+function save() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* 저장 불가 — 게임은 계속 */ }
+}
+function loadSaved() {
+  try { return localStorage.getItem(SAVE_KEY); } catch { return null; }
+}
+function savePrefs() {
+  try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch { /* 무시 */ }
+}
+function loadPrefs() {
+  try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; } catch { /* 무시 */ }
+}
+
+// ---------- 소리 ----------
+let ac;
+function tone(freqs, dur = 0.12, type = 'triangle', gap = 0.09) {
+  if (prefs.muted) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    freqs.forEach((f, i) => {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      const t = ac.currentTime + i * gap;
+      o.type = type;
+      o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.12, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g).connect(ac.destination);
+      o.start(t);
+      o.stop(t + dur);
+    });
+  } catch { /* 소리 없이 진행 */ }
+}
+const SFX = {
+  hit: () => tone([180], 0.08, 'square'),
+  success: () => tone([523, 659, 784, 1046], 0.16),
+  keep: () => tone([330, 300], 0.14),
+  down: () => tone([392, 330, 262], 0.16, 'sawtooth'),
+  destroy: () => tone([200, 140, 90, 60], 0.25, 'sawtooth', 0.12),
+  coin: () => tone([988, 1318], 0.1, 'sine', 0.07),
+};
+
+// ---------- 공통 ----------
+/** 짧은 알림. html 은 아이콘·칩만 (설명 문장 금지). */
+function toast(html) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = html;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2300);
+}
+function sparks(n, color) {
+  const box = $('sparks');
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('i');
+    s.className = 'spark';
+    const a = Math.random() * Math.PI * 2;
+    const d = 40 + Math.random() * 60;
+    s.style.setProperty('--dx', `${Math.cos(a) * d}px`);
+    s.style.setProperty('--dy', `${Math.sin(a) * d - 20}px`);
+    if (color) s.style.background = color;
+    box.appendChild(s);
+    setTimeout(() => s.remove(), 800);
+  }
+}
+const wName = (w) => `<span class="lv">+${w.level}</span> ${L.weaponDef(B, w.type).name}`;
+function tierChip(level) {
+  const t = glowTier(level);
+  return t.color ? chip(t.name, 'tier').replace('class="chip tier"', `class="chip tier" style="background:${t.color}"`) : '';
+}
+
+/** 화면 안 확인 창 (브라우저 confirm 은 앱 안 브라우저에서 바로 '아니요'가 됨). */
+function askConfirm({ art = '', html, yes = '확인' }) {
+  return new Promise((resolve) => {
+    const modal = $('modal');
+    $('modalArt').innerHTML = art;
+    $('modalMsg').innerHTML = html;
+    $('modalYes').textContent = yes;
+    modal.hidden = false;
+    $('modalYes').focus();
+    const done = (answer) => {
+      modal.hidden = true;
+      $('modalYes').onclick = $('modalNo').onclick = modal.onclick = null;
+      document.removeEventListener('keydown', onKey);
+      resolve(answer);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') done(false); };
+    $('modalYes').onclick = () => done(true);
+    $('modalNo').onclick = () => done(false);
+    modal.onclick = (e) => { if (e.target === modal) done(false); };
+    document.addEventListener('keydown', onKey);
+  });
+}
+
+// ---------- 모루 ----------
+function enchantOpts() {
+  return { protect: prefs.protect, ward: prefs.ward, luck: prefs.luck };
+}
+
+function renderTop() {
+  $('gold').textContent = fmt(S.gold);
+  $('stars').textContent = fmt(S.stars);
+  $('mute').textContent = prefs.muted ? '🔇' : '🔊';
+}
+
+function renderToggles(w) {
+  const d = w && L.weaponDef(B, w.type);
+  const lv = w && B.levels[w.level];
+  const canBreak = !!(lv && lv.failDestroy > 0);
+  const opts = enchantOpts();
+  const prot = w ? L.protection(B, S, w, opts) : null;
+  const ward = S.items.ward || 0;
+  const luck = S.items.luck || 0;
+
+  const tS = $('tShield');
+  tS.innerHTML = `${icon('shield', 16)}${d ? `${COIN}${fmt(Math.round(d.price * B.shield.costRatio))}` : ''}`;
+  tS.setAttribute('aria-pressed', String(prefs.protect));
+  tS.disabled = !w;
+  tS.classList.toggle('idle', prefs.protect && prot !== 'shield');
+
+  const tW = $('tWard');
+  tW.innerHTML = `${itemSvg('ward', 18)}×${ward}`;
+  tW.setAttribute('aria-pressed', String(prefs.ward && ward > 0));
+  tW.disabled = ward === 0;
+  tW.classList.toggle('idle', prefs.ward && ward > 0 && prot !== 'ward');
+
+  const tL = $('tLuck');
+  tL.innerHTML = `${itemSvg('luck', 18)}×${luck}`;
+  tL.setAttribute('aria-pressed', String(prefs.luck && luck > 0));
+  tL.disabled = luck === 0;
+
+  // 파괴가 없는 단계에서는 보호 수단이 쓰이지 않음 → 흐리게
+  $('toggles').dataset.safe = String(!canBreak);
+}
+
+function renderAnvil() {
+  const w = L.selected(S);
+  const btn = $('enchantBtn');
+  const sellBtn = $('sellBtn');
+  renderToggles(w);
+  if (!w) {
+    $('weaponArt').innerHTML = '';
+    $('wname').textContent = '—';
+    $('wstats').innerHTML = '';
+    $('odds').innerHTML = '';
+    $('legend').innerHTML = '';
+    $('cost').innerHTML = '';
+    $('enchantLabel').textContent = '강화';
+    btn.disabled = true;
+    sellBtn.innerHTML = `${icon('sell', 18)}판매`;
+    sellBtn.disabled = true;
+    return;
+  }
+  const d = L.weaponDef(B, w.type);
+  $('weaponArt').innerHTML = weaponSvg(d, w.level, 120);
+  $('wname').innerHTML = wName(w);
+  $('wstats').innerHTML = tierChip(w.level) + atkChip(L.attack(B, w));
+  sellBtn.innerHTML = `${icon('sell', 18)}<b>${fmt(L.sellPrice(B, S, w))}</b>`;
+  sellBtn.disabled = busy;
+
+  const opts = enchantOpts();
+  const c = L.chances(B, S, w, opts);
+  if (!c) {
+    $('odds').innerHTML = '<i class="o-ok" style="width:100%;background:var(--gold)"></i>';
+    $('legend').innerHTML = chip('MAX', 'tier').replace('class="chip tier"', 'class="chip tier" style="background:var(--gold)"');
+    $('cost').innerHTML = '';
+    $('enchantLabel').textContent = 'MAX';
+    btn.disabled = true;
+    return;
+  }
+  const cost = L.enchantCost(B, S, w, opts);
+  $('odds').innerHTML = `<i class="o-ok" style="width:${c.success}%"></i><i class="o-keep" style="width:${c.keep}%"></i>`
+    + `<i class="o-down" style="width:${c.down}%"></i><i class="o-boom" style="width:${c.destroy}%"></i>`;
+  const parts = [`<span style="--c:var(--ok)">성공 ${pct(c.success)}</span>`];
+  if (c.keep > 0) parts.push(`<span style="--c:var(--keep)">유지 ${pct(c.keep)}</span>`);
+  if (c.down > 0) parts.push(`<span style="--c:var(--down)">하락 ${pct(c.down)}</span>`);
+  if (c.destroy > 0) parts.push(`<span style="--c:var(--boom)">파괴 ${pct(c.destroy)}</span>`);
+  if (w.fails > 0) parts.push(chip(`${icon('fire', 12)}+${pct(Math.min(B.pity.max, w.fails * B.pity.perFail))}`));
+  $('legend').innerHTML = parts.join('');
+
+  const blocker = L.enchantBlocker(B, S, w, opts);
+  $('enchantLabel').textContent = `+${w.level + 1} 강화`;
+  $('cost').innerHTML = coinChip(cost.gold, S.gold < cost.gold ? 'lack' : '') + starChip(cost.stars, S.stars < cost.stars ? 'lack' : '');
+  btn.disabled = !!blocker || busy;
+}
+
+// ---------- 탭 ----------
+function renderPanel() {
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  const p = $('panel');
+  const html = { rack: rackHtml, shop: shopHtml, hunt: huntHtml, craft: craftHtml, codex: codexHtml, stats: statsHtml }[tab];
+  p.innerHTML = html();
+}
+
+function rackHtml() {
+  const rows = S.weapons.map((w) => {
+    const d = L.weaponDef(B, w.type);
+    return `<div class="row pick ${w.id === S.selectedId ? 'sel' : ''}" data-pick="${w.id}">
+      ${weaponSvg(d, w.level, 44)}
+      <div class="info"><div class="t">${wName(w)}</div>
+      <div class="chips">${atkChip(L.attack(B, w))}${coinChip(L.sellPrice(B, S, w))}</div></div></div>`;
+  }).join('');
+  const pips = Array.from({ length: B.rackSize }, (_, i) => `<i class="${i < S.weapons.length ? 'on' : ''}"></i>`).join('');
+  return `<div class="pips" title="${S.weapons.length}/${B.rackSize}">${pips}</div><div class="list">${rows}</div>`;
+}
+
+function shopHtml() {
+  const full = S.weapons.length >= B.rackSize;
+  const rows = B.weapons.map((d) => {
+    const can = S.gold >= d.price && !full;
+    return `<div class="row ${can ? '' : 'dim'}">${weaponSvg(d, 0, 44)}
+      <div class="info"><div class="t">${d.name}</div><div class="chips">${atkChip(d.atk)}</div></div>
+      <button class="buy" data-buy="${d.id}" ${can ? '' : 'disabled'}>${COIN}${fmt(d.price)}</button></div>`;
+  }).join('');
+  return `<div class="list">${rows}</div>`;
+}
+
+// ----- 사냥 (전투 화면) -----
+function arenaHtml(w) {
+  const area = B.hunt.areas.find((a) => a.id === arenaArea) || B.hunt.areas[0];
+  const bg = artUrl('bg-' + area.id);
+  return `<div class="arena" id="arena" data-area="${area.id}" ${bg ? `style="--bgimg:url('${bg}')"` : ''}>
+    ${chip(area.name, 'area-tag big')}
+    <div class="side me"><div class="fx">${weaponSvg(L.weaponDef(B, w.type), w.level, 84)}</div></div>
+    <div class="side foe"><div class="hpbar"><i id="hp"></i></div><div class="fx">${monsterArt(area.id, 104)}</div></div>
+    <div class="float" id="floatTxt"></div></div>`;
+}
+
+function winColor(ch) {
+  return ch >= 70 ? 'var(--ok)' : ch >= 35 ? 'var(--down)' : 'var(--boom)';
+}
+
+function huntHtml() {
+  const w = L.selected(S);
+  if (!w) return '<div class="empty">—</div>';
+  const wait = Date.now() < huntReadyAt;
+  const dr = B.hunt.drops;
+  const cards = B.hunt.areas.map((a) => {
+    const ch = L.huntChance(B, w, a);
+    const mats = a.materials.map((id) => materialSvg(L.materialDef(B, id), 18)).join('');
+    const weps = a.weapons.map((t) => weaponSvg(L.weaponDef(B, t), 0, 22)).join('');
+    return `<button class="area ${a.id === arenaArea ? 'on' : ''} ${ch <= B.hunt.minChance ? 'dim' : ''}" data-hunt="${a.id}" ${wait ? 'disabled' : ''}>
+      <span class="nm">${a.name}</span><span class="pct" style="color:${winColor(ch)}">${pct(ch)}</span>
+      <span class="winbar"><i style="width:${ch}%;background:${winColor(ch)}"></i></span>
+      <span class="drops">${chip(`${COIN}${fmt(a.gold[0])}~${fmt(a.gold[1])}`)}${chip(`⭐${a.stars[0]}~${a.stars[1]}`)}
+        <span class="sep"></span>${chip(`${mats} ${dr.materialChance}%`)}${chip(`${weps} ${dr.weaponChance}%`)}</span></button>`;
+  }).join('');
+  const log = huntLog.length ? `<ul class="log">${huntLog.map((l) => `<li class="${l.cls}">${l.html}</li>`).join('')}</ul>` : '';
+  return arenaHtml(w) + `<div class="areas">${cards}</div>${log}`;
+}
+
+/** 얻은 것들을 아이콘 칩으로. */
+function lootChips(r) {
+  const out = [coinChip(r.gold), starChip(r.stars)];
+  if (r.material) out.push(chip(`${materialSvg(L.materialDef(B, r.material.id), 16)}×${r.material.amount}`));
+  if (r.weapon) {
+    const d = L.weaponDef(B, r.weapon.type);
+    out.push(chip(`${weaponSvg(d, r.weapon.level, 20)}+${r.weapon.level}${r.weapon.kept ? '' : ` → ${COIN}${fmt(r.weapon.gold)}`}`, 'big'));
+  }
+  return out.join('');
+}
+
+/** 전투 연출: 무기가 달려들고, 이기면 몬스터가 쓰러지고 지면 반격. */
+function playBattle(r) {
+  const arena = $('arena');
+  if (!arena) return;
+  void arena.offsetWidth; // 애니메이션 다시 시작
+  arena.classList.add('fight', r.win ? 'win' : 'lose');
+  $('hp').style.width = r.win ? '0%' : `${40 + Math.round(Math.random() * 40)}%`;
+  const f = $('floatTxt');
+  setTimeout(() => {
+    f.innerHTML = r.win ? `<div class="chips">${lootChips(r)}</div>` : chip('패배', 'big lack');
+    f.classList.add('show');
+  }, 550);
+}
+
+function craftHtml() {
+  const have = B.materials.map((m) => chip(`${materialSvg(m, 18)}${fmt(S.materials[m.id] || 0)}`)).join('')
+    + ['luck', 'ward'].map((k) => chip(`${itemSvg(k, 18)}${fmt(S.items[k] || 0)}`)).join('');
+  const rows = B.recipes.map((r) => {
+    const isW = !!r.makes.weapon;
+    const name = isW ? L.weaponDef(B, r.makes.weapon).name : B.items[r.makes.item].name;
+    const art = isW ? weaponSvg(L.weaponDef(B, r.makes.weapon), 0, 44)
+      : `<span style="width:44px;display:grid;place-items:center">${itemSvg(r.makes.item, 34)}</span>`;
+    const effect = isW ? chip(`${COIN}<s>${fmt(L.weaponDef(B, r.makes.weapon).price)}</s>`)
+      : r.makes.item === 'luck' ? chip(`성공 +${B.items.luck.bonus}%`) : chip(`${icon('shield', 12)}파괴 → 하락`);
+    const needs = Object.entries(r.materials).map(([id, n]) => {
+      const own = S.materials[id] || 0;
+      return chip(`${materialSvg(L.materialDef(B, id), 16)}${own}/${n}`, own < n ? 'lack' : '');
+    }).join('');
+    const blocker = L.craftBlocker(B, S, r);
+    return `<div class="row recipe ${blocker ? 'dim' : ''}">${art}<div class="info"><div class="t">${name}</div>
+      <div class="chips">${needs}${effect}</div></div>
+      <button class="buy" data-craft="${r.id}" ${blocker ? 'disabled' : ''} title="${blocker || ''}">${COIN}${fmt(r.gold)}</button></div>`;
+  }).join('');
+  return `<div class="chips" style="margin-bottom:10px">${have}</div><div class="list">${rows}</div>`;
+}
+
+function codexHtml() {
+  const pts = L.codexPoints(B, S);
+  const rows = B.weapons.map((d) => {
+    const seen = d.id in S.codex;
+    const best = S.codex[d.id] || 0;
+    const marks = B.codex.milestones.map((m) => `<i class="${best >= m ? 'got' : ''}">+${m}</i>`).join('');
+    return `<div class="row ${seen ? '' : 'dim'}">${seen ? weaponSvg(d, best, 44) : '<span style="width:44px;text-align:center;font-size:26px">?</span>'}
+      <div class="info"><div class="t">${seen ? d.name : '???'}</div><div class="codex-marks">${marks}</div></div>
+      ${seen ? chip(`+${best}`, 'big') : ''}</div>`;
+  }).join('');
+  return `<div class="list">${rows}</div>
+    <div class="summary">${chip(`${icon('book', 14)}${pts}`, 'big')}${chip(`${icon('sell', 12)}+${Math.round(pts * B.codex.sellBonusPerPoint * 100)}%`)}${chip(`성공 +${pct(pts * B.codex.successBonusPerPoint)}`)}</div>`;
+}
+
+function statsHtml() {
+  const st = S.stats;
+  const rate = st.attempts ? (st.successes / st.attempts) * 100 : 0;
+  const cell = (v, t) => `<div><b>${v}</b><span>${t}</span></div>`;
+  return `<div class="statgrid">${cell('+' + st.bestLevel, '최고 강화')}${cell(fmt(st.attempts), '강화')}
+    ${cell(pct(rate), '성공률')}${cell(fmt(st.destroyed), '파괴')}
+    ${cell(fmt(st.sold), '판매')}${cell(fmt(st.goldEarned), '번 골드')}
+    ${cell(fmt(st.hunts), '사냥')}${cell(fmt(st.drops), '드랍')}${cell(fmt(st.crafted), '조합')}</div>`;
+}
+
+function render() {
+  renderTop();
+  renderAnvil();
+  renderPanel();
+}
+
+// ---------- 행동 ----------
+function resultHtml(r) {
+  const used = [r.shieldUsed && icon('shield', 14), r.wardUsed && itemSvg('ward', 16), r.luckUsed && itemSvg('luck', 16)].filter(Boolean).join('');
+  const body = {
+    success: `성공 +${r.from} → +${r.to}`,
+    keep: `유지 +${r.from}`,
+    down: `하락 +${r.from} → +${r.to}`,
+    destroy: `파괴 ${starChip(r.refund)}`,
+  }[r.outcome];
+  return body + used;
+}
+
+function doEnchant() {
+  const w = L.selected(S);
+  if (!w || busy) return;
+  const { state, result } = L.enchant(B, S, w.id, enchantOpts(), Math.random);
+  if (!result.ok) { toast(result.reason); return; }
+  busy = true;
+  renderAnvil();
+  const art = $('weaponArt');
+  art.className = 'weapon hit';
+  SFX.hit();
+  sparks(6);
+  setTimeout(() => {
+    art.className = 'weapon ' + (result.outcome === 'success' ? 'up' : result.outcome === 'destroy' ? 'boom' : 'hit');
+    SFX[result.outcome]();
+    if (result.outcome === 'success') sparks(14 + result.to, glowTier(result.to).color || undefined);
+    const res = $('result');
+    res.className = 'result ' + result.outcome;
+    res.innerHTML = resultHtml(result);
+    setTimeout(() => {
+      S = state;
+      busy = false;
+      art.className = 'weapon';
+      save();
+      render();
+      if (result.starter) toast(`${weaponSvg(L.weaponDef(B, B.starterWeapon), 0, 24)} +1`);
+    }, result.outcome === 'destroy' ? 650 : 300);
+  }, 380);
+}
+
+async function doSell() {
+  const w = L.selected(S);
+  if (!w || busy) return;
+  const price = L.sellPrice(B, S, w);
+  if (w.level >= 10) {
+    busy = true;
+    const ok = await askConfirm({
+      art: weaponSvg(L.weaponDef(B, w.type), w.level, 72),
+      html: `${wName(w)}<br>${coinChip(price, 'big')}`,
+      yes: '판매',
+    });
+    busy = false;
+    if (!ok) return;
+  }
+  const { state, result } = L.sell(B, S, w.id);
+  if (!result.ok) return;
+  S = state;
+  SFX.coin();
+  $('result').className = 'result success';
+  $('result').innerHTML = `${icon('sell', 16)}${coinChip(result.price)}`;
+  save();
+  render();
+  if (result.starter) toast(`${weaponSvg(L.weaponDef(B, B.starterWeapon), 0, 24)} +1`);
+}
+
+function onToggle(key) {
+  prefs[key] = !prefs[key];
+  savePrefs();
+  renderAnvil();
+}
+
+function onPanelClick(e) {
+  const t = e.target.closest('[data-pick],[data-buy],[data-hunt],[data-craft]');
+  if (!t || busy) return;
+  if (t.dataset.pick) {
+    S = { ...S, selectedId: Number(t.dataset.pick) };
+    $('result').textContent = '';
+    save();
+    render();
+  } else if (t.dataset.buy) {
+    const { state, result } = L.buyWeapon(B, S, t.dataset.buy);
+    if (!result.ok) return toast(result.reason);
+    S = state;
+    SFX.coin();
+    toast(`${weaponSvg(L.weaponDef(B, t.dataset.buy), 0, 24)} 구입`);
+    save();
+    render();
+  } else if (t.dataset.hunt) {
+    if (Date.now() < huntReadyAt) return;
+    const { state, result } = L.hunt(B, S, t.dataset.hunt, Math.random);
+    if (!result.ok) return toast(result.reason);
+    S = state;
+    arenaArea = t.dataset.hunt;
+    huntReadyAt = Date.now() + B.hunt.cooldownMs;
+    logHunt(result);
+    save();
+    renderTop();
+    renderAnvil();
+    renderPanel();
+    playBattle(result);
+    if (result.win) (result.weapon ? SFX.success : SFX.coin)(); else SFX.keep();
+    setTimeout(() => { if (tab === 'hunt') renderPanel(); }, B.hunt.cooldownMs + 20);
+  } else if (t.dataset.craft) {
+    const { state, result } = L.craft(B, S, t.dataset.craft);
+    if (!result.ok) return toast(result.reason);
+    S = state;
+    SFX.success();
+    toast(result.weapon ? `${weaponSvg(L.weaponDef(B, result.weapon.type), 0, 24)} 제작` : `${itemSvg(result.item, 20)} +1`);
+    save();
+    render();
+  }
+}
+
+/** 사냥 기록 (최근 5개, 아이콘 줄). */
+function logHunt(r) {
+  const area = B.hunt.areas.find((a) => a.id === r.area).name;
+  const cls = !r.win ? '' : r.weapon ? 'rare' : r.material ? 'win rare' : 'win';
+  huntLog.unshift({ cls, html: `${area} ${r.win ? lootChips(r) : chip('패배')}` });
+  huntLog.length = Math.min(huntLog.length, 5);
+}
+
+// ---------- 시작 ----------
+async function boot() {
+  B = await (await fetch('data/balance.json')).json();
+  await loadArt();
+  loadPrefs();
+  S = L.loadState(B, loadSaved());
+  if (L.ensureStarter(B, S)) save();
+  arenaArea = B.hunt.areas[0].id;
+  $('enchantBtn').addEventListener('click', doEnchant);
+  $('sellBtn').addEventListener('click', doSell);
+  $('tShield').addEventListener('click', () => onToggle('protect'));
+  $('tWard').addEventListener('click', () => onToggle('ward'));
+  $('tLuck').addEventListener('click', () => onToggle('luck'));
+  $('mute').addEventListener('click', () => { prefs.muted = !prefs.muted; savePrefs(); renderTop(); });
+  $('panel').addEventListener('click', onPanelClick);
+  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; renderPanel(); }));
+  $('resetBtn').addEventListener('click', async () => {
+    if (!(await askConfirm({ html: '↺ 처음부터', yes: '초기화' }))) return;
+    huntLog.length = 0;
+    S = L.newState(B);
+    save();
+    $('result').textContent = '';
+    render();
+  });
+  render();
+}
+
+boot().catch((err) => {
+  console.error(err);
+  $('wname').textContent = '⚠ 새로고침';
+});
