@@ -179,6 +179,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .arena[data-area="cave"]   { --bgfall: linear-gradient(#0f2c3c, #1e5566 55%, #20343c); }
 .arena[data-area="nest"]   { --bgfall: linear-gradient(#ff9f6b, #a86a5a 55%, #5b4a46); }
 .arena[data-area="tower"]  { --bgfall: linear-gradient(#0c0a2a, #2a1f6b 55%, #3b2f5c); }
+.arena[data-area="canyon"] { --bgfall: linear-gradient(#2a1020, #8a3f2a 55%, #3a2018); }
+.arena[data-area="nebula"] { --bgfall: linear-gradient(#120a30, #5a2f8f 55%, #1a2a5a); }
+.arena[data-area="core"]   { --bgfall: linear-gradient(#000008, #3a2a10 55%, #fff3b055); }
 .arena .area-tag { position: absolute; left: 8px; top: 8px; }
 .arena .side { position: absolute; bottom: 10px; }
 .arena .me { left: 12%; }
@@ -198,6 +201,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes hurt { 0%,100% { transform: translateX(0); filter: none } 30% { transform: translateX(8px); filter: brightness(2.2) } 60% { transform: translateX(-5px) } }
 @keyframes faint { to { transform: translateY(20px) rotate(25deg) scale(.6); opacity: 0 } }
 @keyframes strike { 0%,100% { transform: translateX(0) } 45% { transform: translateX(-70px) } }
+/* 활 (ranged): 시위를 당겼다 놓고, 화살이 몬스터까지 날아감 */
+.arena.ranged.fight .me .fx { animation: draw .45s ease-out; }
+.arena.ranged.lose .me .fx { animation: draw .45s ease-out, hurt .3s .75s; }
+@keyframes draw { 0%,100% { transform: translateX(0) } 35% { transform: translateX(-10px) scale(.96) } 50% { transform: translateX(4px) } }
+.arena .arrow { position: absolute; left: calc(12% + 60px); bottom: 52px; width: 64px; height: 3px; opacity: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #e8fff6 30%, #e8fff6); border-radius: 2px;
+  filter: drop-shadow(0 0 4px var(--shot)) drop-shadow(0 0 8px var(--shot)); }
+.arena .arrow::after { content: ''; position: absolute; right: -9px; top: -4px; border: 5.5px solid transparent; border-left: 10px solid #fff; }
+.arena .arrow::before { content: ''; position: absolute; left: 14px; top: -3px; width: 10px; height: 9px;
+  background: linear-gradient(var(--shot), transparent 45%, transparent 55%, var(--shot)); }
+.arena.ranged.fight .arrow { animation: shoot .28s .15s ease-in forwards; }
+@keyframes shoot { 0% { opacity: 1; left: calc(12% + 60px) } 85% { opacity: 1 } 100% { opacity: 0; left: calc(90% - 110px) } }
 
 /* 사냥터 카드 */
 .areas { display: grid; gap: 8px; }

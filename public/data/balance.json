@@ -3,6 +3,7 @@
   "_note": "별빛 대장간 게임 수치. levels[n] 은 +n 에서 +(n+1) 로 강화할 때의 값입니다. success 는 성공 확률(%), failDown/failDestroy 는 '실패했을 때' 단계 하락/파괴로 이어질 비율(%), 나머지는 단계 유지입니다.",
   "start": { "gold": 300, "stars": 12, "weapons": ["twig"] },
   "starterWeapon": "twig",
+  "_rangedNote": "무기에 ranged: true 가 있으면 사냥할 때 달려들지 않고 화살을 쏩니다 (화살 색은 무기 color).",
   "maxLevel": 20,
   "rackSize": 8,
   "atkPerLevel": 0.3,
@@ -44,7 +45,13 @@
     { "id": "moon",    "name": "달빛 도끼",     "shape": "axe",        "price": 2500,   "sellBase": 1000,   "enchantBase": 200,   "atk": 20,  "color": "#c9d7ee" },
     { "id": "crystal", "name": "수정 지팡이",   "shape": "staff",      "price": 15000,  "sellBase": 6000,   "enchantBase": 1200,  "atk": 50,  "color": "#7fd6e8" },
     { "id": "ember",   "name": "불씨 창",       "shape": "spear",      "price": 90000,  "sellBase": 36000,  "enchantBase": 7200,  "atk": 130, "color": "#ff8a4c" },
-    { "id": "comet",   "name": "혜성 대검",     "shape": "greatsword", "price": 600000, "sellBase": 240000, "enchantBase": 48000, "atk": 350, "color": "#ffd76a" }
+    { "id": "comet",   "name": "혜성 대검",     "shape": "greatsword", "price": 600000, "sellBase": 240000, "enchantBase": 48000, "atk": 350, "color": "#ffd76a" },
+    { "id": "meteor",  "name": "유성 망치",     "shape": "axe",        "price": 2400000,    "sellBase": 960000,     "enchantBase": 192000,    "atk": 950,    "color": "#c98a6a" },
+    { "id": "aurora",  "name": "오로라 활",     "shape": "staff",      "price": 9600000,    "sellBase": 3840000,    "enchantBase": 768000,    "atk": 2600,   "color": "#7fffd0", "ranged": true },
+    { "id": "scythe",  "name": "성운 낫",       "shape": "axe",        "price": 38000000,   "sellBase": 15200000,   "enchantBase": 3040000,   "atk": 7000,   "color": "#c78bff" },
+    { "id": "eclipse", "name": "일식 쌍검",     "shape": "sword",      "price": 150000000,  "sellBase": 60000000,   "enchantBase": 12000000,  "atk": 19000,  "color": "#4b3a7a" },
+    { "id": "nova",    "name": "초신성 창",     "shape": "spear",      "price": 600000000,  "sellBase": 240000000,  "enchantBase": 48000000,  "atk": 51000,  "color": "#ffb36b" },
+    { "id": "genesis", "name": "창세의 별검",   "shape": "greatsword", "price": 2400000000, "sellBase": 960000000,  "enchantBase": 192000000, "atk": 138000, "color": "#fff3b0" }
   ],
   "hunt": {
     "cooldownMs": 1200,
@@ -65,7 +72,10 @@
       { "id": "fog",    "name": "안개 숲",   "power": 30,   "gold": [25, 50],     "stars": [2, 3],  "materials": ["scrap", "moondust"],  "weapons": ["iron", "moon"] },
       { "id": "cave",   "name": "수정 동굴", "power": 150,  "gold": [120, 240],   "stars": [3, 5],  "materials": ["moondust", "shard"],  "weapons": ["moon", "crystal"] },
       { "id": "nest",   "name": "잿빛 둥지", "power": 800,  "gold": [700, 1400],  "stars": [5, 8],  "materials": ["shard", "cinder"],    "weapons": ["crystal", "ember"] },
-      { "id": "tower",  "name": "별의 탑",   "power": 4000, "gold": [4000, 8000], "stars": [8, 12], "materials": ["cinder", "cometbit"], "weapons": ["ember", "comet"] }
+      { "id": "tower",  "name": "별의 탑",   "power": 4000, "gold": [4000, 8000], "stars": [8, 12], "materials": ["cinder", "cometbit"], "weapons": ["ember", "comet"] },
+      { "id": "canyon", "name": "유성 협곡",   "power": 28000,   "gold": [28000, 56000],     "stars": [12, 18], "materials": ["cometbit", "meteorite"],  "weapons": ["meteor", "aurora"] },
+      { "id": "nebula", "name": "성운 회랑",   "power": 196000,  "gold": [200000, 400000],   "stars": [18, 27], "materials": ["meteorite", "nebulasilk"], "weapons": ["scythe", "eclipse"] },
+      { "id": "core",   "name": "창세의 별핵", "power": 1372000, "gold": [1400000, 2800000], "stars": [27, 40], "materials": ["nebulasilk", "novacore"],  "weapons": ["nova", "genesis"] }
     ]
   },
   "materials": [
@@ -73,7 +83,10 @@
     { "id": "moondust", "name": "달빛 가루",   "color": "#c9d7ee" },
     { "id": "shard",    "name": "수정 파편",   "color": "#7fd6e8" },
     { "id": "cinder",   "name": "불씨 결정",   "color": "#ff8a4c" },
-    { "id": "cometbit", "name": "혜성 조각",   "color": "#ffd76a" }
+    { "id": "cometbit", "name": "혜성 조각",   "color": "#ffd76a" },
+    { "id": "meteorite",  "name": "운석 파편",   "color": "#c98a6a" },
+    { "id": "nebulasilk", "name": "성운 실타래", "color": "#c78bff" },
+    { "id": "novacore",   "name": "별핵 결정",   "color": "#fff3b0" }
   ],
   "items": {
     "luck": { "name": "행운 부적",   "bonus": 10, "_note": "다음 강화 1번 성공 확률 +bonus%. 켜 두면 어느 단계에서든 1개 소모." },
@@ -86,6 +99,12 @@
     { "id": "r-moon",    "makes": { "weapon": "moon" },    "gold": 800,    "materials": { "scrap": 6, "moondust": 6 } },
     { "id": "r-crystal", "makes": { "weapon": "crystal" }, "gold": 5000,   "materials": { "moondust": 8, "shard": 6 } },
     { "id": "r-ember",   "makes": { "weapon": "ember" },   "gold": 30000,  "materials": { "shard": 8, "cinder": 6 } },
-    { "id": "r-comet",   "makes": { "weapon": "comet" },   "gold": 200000, "materials": { "cinder": 8, "cometbit": 6 } }
+    { "id": "r-comet",   "makes": { "weapon": "comet" },   "gold": 200000, "materials": { "cinder": 8, "cometbit": 6 } },
+    { "id": "r-meteor",  "makes": { "weapon": "meteor" },  "gold": 800000,    "materials": { "cometbit": 8, "meteorite": 6 } },
+    { "id": "r-aurora",  "makes": { "weapon": "aurora" },  "gold": 3200000,   "materials": { "cometbit": 6, "meteorite": 10 } },
+    { "id": "r-scythe",  "makes": { "weapon": "scythe" },  "gold": 12500000,  "materials": { "meteorite": 8, "nebulasilk": 6 } },
+    { "id": "r-eclipse", "makes": { "weapon": "eclipse" }, "gold": 50000000,  "materials": { "meteorite": 6, "nebulasilk": 10 } },
+    { "id": "r-nova",    "makes": { "weapon": "nova" },    "gold": 200000000, "materials": { "nebulasilk": 8, "novacore": 6 } },
+    { "id": "r-genesis", "makes": { "weapon": "genesis" }, "gold": 800000000, "materials": { "nebulasilk": 6, "novacore": 10 } }
   ]
 }

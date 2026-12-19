@@ -124,7 +124,8 @@ export function itemSvg(kind, size = 16) {
 }
 
 // ---------- 몬스터 ----------
-const MON_COLORS = { meadow: '#f4f1ff', fog: '#b9a3e8', cave: '#5fd0e0', nest: '#9a8f8a', tower: '#3b4fb8' };
+const MON_COLORS = { meadow: '#f4f1ff', fog: '#b9a3e8', cave: '#5fd0e0', nest: '#9a8f8a', tower: '#3b4fb8',
+  canyon: '#c98a6a', nebula: '#c78bff', core: '#fff3b0' };
 
 /** 몬스터 그림 (mon-<사냥터 id>). 없으면 동글동글한 코드 그림. */
 export function monsterArt(areaId, size = 110) {

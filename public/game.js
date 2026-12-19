@@ -245,9 +245,11 @@ function shopHtml() {
 function arenaHtml(w) {
   const area = B.hunt.areas.find((a) => a.id === arenaArea) || B.hunt.areas[0];
   const bg = artUrl('bg-' + area.id);
-  return `<div class="arena" id="arena" data-area="${area.id}" ${bg ? `style="--bgimg:url('${bg}')"` : ''}>
+  const d = L.weaponDef(B, w.type);
+  const style = [bg ? `--bgimg:url('${bg}')` : '', d.ranged ? `--shot:${d.color}` : ''].filter(Boolean).join(';');
+  return `<div class="arena ${d.ranged ? 'ranged' : ''}" id="arena" data-area="${area.id}" ${style ? `style="${style}"` : ''}>
     ${chip(area.name, 'area-tag big')}
-    <div class="side me"><div class="fx">${weaponSvg(L.weaponDef(B, w.type), w.level, 84)}</div></div>
+    <div class="side me"><div class="fx">${weaponSvg(d, w.level, 84)}</div></div>${d.ranged ? '<i class="arrow"></i>' : ''}
     <div class="side foe"><div class="hpbar"><i id="hp"></i></div><div class="fx">${monsterArt(area.id, 104)}</div></div>
     <div class="float" id="floatTxt"></div></div>`;
 }
@@ -286,7 +288,7 @@ function lootChips(r) {
   return out.join('');
 }
 
-/** 전투 연출: 무기가 달려들고, 이기면 몬스터가 쓰러지고 지면 반격. */
+/** 전투 연출: 무기가 달려들고 (활은 화살을 쏘고), 이기면 몬스터가 쓰러지고 지면 반격. */
 function playBattle(r) {
   const arena = $('arena');
   if (!arena) return;
