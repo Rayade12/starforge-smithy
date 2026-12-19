@@ -17,7 +17,7 @@ SETS = {
         (wid, [(i * 224, 0, (i + 1) * 224, 756)], True) for i, wid in enumerate(['twig', 'iron', 'moon', 'crystal', 'ember', 'comet'])]),
     'b': dict(top=30, bottom=740, sparkle=(1203, 603, 1252, 662), weapons=[
         ('meteor',  [(30, 100, 272, 690)], True),
-        ('aurora',  [(272, 50, 458, 730)], True),
+        ('aurora',  [(272, 50, 458, 730)], 180),   # bow: belly toward the monster, string behind, so the arrow flies right
         ('scythe',  [(462, 40, 850, 248), (462, 248, 636, 730)], True, (8, 34)),   # dark violet shaft: lower thresholds
         ('eclipse', [(636, 250, 898, 700)], False),   # already a crossed pair: kept as drawn
         ('nova',    [(880, 30, 1118, 460), (880, 460, 1080, 730)], True),
@@ -65,7 +65,8 @@ for i, (wid, boxes, turn, *th) in enumerate(SETS['weapons']):
     px = np.asarray(cell).copy(); px[..., 3] = np.where(near, px[..., 3], 0)
     cell = Image.fromarray(px)
     cell = cell.crop(cell.getchannel('A').point(lambda v: 255 if v > 20 else 0).getbbox())
-    if turn: cell = cell.rotate(-45, resample=Image.BICUBIC, expand=True)   # tip up -> tip top-right
+    # turn: True = 45 degrees clockwise (tip up -> tip top-right); a number = that many degrees clockwise
+    if turn: cell = cell.rotate(-45 if turn is True else -turn, resample=Image.BICUBIC, expand=True)
     cell = cell.crop(cell.getchannel('A').point(lambda v: 255 if v > 20 else 0).getbbox())
     s = 240 / max(cell.size)
     cell = cell.resize((max(1, round(cell.width * s)), max(1, round(cell.height * s))), Image.LANCZOS)

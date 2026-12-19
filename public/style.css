@@ -205,14 +205,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .arena.ranged.fight .me .fx { animation: draw .45s ease-out; }
 .arena.ranged.lose .me .fx { animation: draw .45s ease-out, hurt .3s .75s; }
 @keyframes draw { 0%,100% { transform: translateX(0) } 35% { transform: translateX(-10px) scale(.96) } 50% { transform: translateX(4px) } }
-.arena .arrow { position: absolute; left: calc(12% + 60px); bottom: 52px; width: 64px; height: 3px; opacity: 0; pointer-events: none;
+.arena .arrow { position: absolute; left: calc(12% + 14px); bottom: 51px; width: 64px; height: 3px; opacity: 0; pointer-events: none;
   background: linear-gradient(90deg, transparent, #e8fff6 30%, #e8fff6); border-radius: 2px;
   filter: drop-shadow(0 0 4px var(--shot)) drop-shadow(0 0 8px var(--shot)); }
 .arena .arrow::after { content: ''; position: absolute; right: -9px; top: -4px; border: 5.5px solid transparent; border-left: 10px solid #fff; }
 .arena .arrow::before { content: ''; position: absolute; left: 14px; top: -3px; width: 10px; height: 9px;
   background: linear-gradient(var(--shot), transparent 45%, transparent 55%, var(--shot)); }
 .arena.ranged.fight .arrow { animation: shoot .28s .15s ease-in forwards; }
-@keyframes shoot { 0% { opacity: 1; left: calc(12% + 60px) } 85% { opacity: 1 } 100% { opacity: 0; left: calc(90% - 110px) } }
+@keyframes shoot { 0% { opacity: 1; left: calc(12% + 14px) } 85% { opacity: 1 } 100% { opacity: 0; left: calc(90% - 110px) } }
 
 /* 사냥터 카드 */
 .areas { display: grid; gap: 8px; }
