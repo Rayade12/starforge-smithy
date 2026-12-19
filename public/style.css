@@ -206,7 +206,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .arena .fx.bow .string { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .arena.ranged.fight .me .fx { animation: flex .42s ease-out; }
 .arena.ranged.lose .me .fx { animation: flex .42s ease-out, hurt .3s 1.05s; }
-@keyframes flex { 0%,100% { transform: none } 60% { transform: scale(1.07, .95) } 72% { transform: scale(.97, 1.02) } }
+@keyframes flex { 0%,100% { transform: none } 60% { transform: scale(1.1, .92) } 72% { transform: scale(.96, 1.03) } }
 .arena.ranged.win .foe .fx { animation: hurt .3s .5s, faint .45s .85s forwards; }
 .arena.ranged.lose .foe .fx { animation: hurt .25s .5s, strike .4s .8s; }
 .arena.ranged .hpbar i, .arena.twin .hpbar i { transition-delay: .5s; }
@@ -218,15 +218,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: linear-gradient(var(--shot), transparent 45%, transparent 55%, var(--shot)); }
 .arena.ranged.fight .arrow { animation: shoot .55s linear forwards; }
 @keyframes shoot { 0% { opacity: 1; left: calc(12% + 36px); animation-timing-function: ease-out }
-  45% { left: calc(12% + 26px) } 49% { left: calc(12% + 26px); animation-timing-function: ease-in }
+  45% { left: calc(12% + 16px) } 49% { left: calc(12% + 16px); animation-timing-function: ease-in }
   95% { opacity: 1 } 100% { opacity: 0; left: calc(90% - 110px) } }
 
-/* 쌍검 (twin): 두 자루가 한 자루씩 달려들어 두 번 벰 */
+/* 쌍검 (twin): 첫 자루는 위에서 아래로 내려찍고, 둘째 자루는 아래에서 위로 올려 벰 (손잡이를 축으로) */
+.arena.twin .me .fx { transform-origin: 18% 82%; }
 .arena.twin .me .fx.b { position: absolute; left: 22px; bottom: -12px; }
-.arena.twin.fight .me .fx.a { animation: lunge .45s ease-in-out; }
-.arena.twin.fight .me .fx.b { animation: lunge .45s .3s ease-in-out; }
-.arena.twin.lose .me .fx.a { animation: lunge .45s ease-in-out, hurt .3s 1.05s; }
-.arena.twin.lose .me .fx.b { animation: lunge .45s .3s ease-in-out, hurt .3s 1.05s; }
+.arena.twin.fight .me .fx.a { animation: chop .5s ease-in-out; }
+.arena.twin.fight .me .fx.b { animation: upcut .5s .3s ease-in-out; }
+.arena.twin.lose .me .fx.a { animation: chop .5s ease-in-out, hurt .3s 1.05s; }
+.arena.twin.lose .me .fx.b { animation: upcut .5s .3s ease-in-out, hurt .3s 1.05s; }
+@keyframes chop  { 0%,100% { transform: none } 28% { transform: translate(70px, -50px) rotate(-50deg) }
+  50% { transform: translate(130px, -40px) rotate(62deg) } 62% { transform: translate(126px, -38px) rotate(58deg) } }
+@keyframes upcut { 0%,100% { transform: none } 28% { transform: translate(70px, -2px) rotate(42deg) }
+  50% { transform: translate(135px, -22px) rotate(-48deg) } 62% { transform: translate(130px, -20px) rotate(-43deg) } }
 .arena.twin.win .foe .fx { animation: hurt .3s .2s, hurt2 .3s .5s, faint .45s .85s forwards; }
 .arena.twin.lose .foe .fx { animation: hurt .25s .2s, hurt2 .25s .5s, strike .4s .8s; }
 @keyframes hurt2 { 0%,100% { transform: translateX(0); filter: none } 30% { transform: translateX(8px); filter: brightness(2.2) } 60% { transform: translateX(-5px) } }

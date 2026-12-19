@@ -48,7 +48,7 @@
     { "id": "comet",   "name": "혜성 대검",     "shape": "greatsword", "price": 600000, "sellBase": 240000, "enchantBase": 48000, "atk": 350, "color": "#ffd76a" },
     { "id": "meteor",  "name": "유성 망치",     "shape": "axe",        "price": 2400000,    "sellBase": 960000,     "enchantBase": 192000,    "atk": 950,    "color": "#c98a6a" },
     { "id": "aurora",  "name": "오로라 활",     "shape": "staff",      "price": 9600000,    "sellBase": 3840000,    "enchantBase": 768000,    "atk": 2600,   "color": "#7fffd0", "ranged": true,
-      "bow": { "art": "aurora-bare", "string": [42.5, 5.0, 94.6], "pull": 12 } },
+      "bow": { "art": "aurora-bare", "string": [42.5, 5.0, 94.6], "pull": 24 } },
     { "id": "scythe",  "name": "성운 낫",       "shape": "axe",        "price": 38000000,   "sellBase": 15200000,   "enchantBase": 3040000,   "atk": 7000,   "color": "#c78bff" },
     { "id": "eclipse", "name": "일식 쌍검",     "shape": "sword",      "price": 150000000,  "sellBase": 60000000,   "enchantBase": 12000000,  "atk": 19000,  "color": "#4b3a7a", "twin": ["eclipse-sun", "eclipse-moon"] },
     { "id": "nova",    "name": "초신성 창",     "shape": "spear",      "price": 600000000,  "sellBase": 240000000,  "enchantBase": 48000000,  "atk": 51000,  "color": "#ffb36b" },
