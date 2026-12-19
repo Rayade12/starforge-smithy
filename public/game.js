@@ -247,9 +247,18 @@ function arenaHtml(w) {
   const bg = artUrl('bg-' + area.id);
   const d = L.weaponDef(B, w.type);
   const style = [bg ? `--bgimg:url('${bg}')` : '', d.ranged ? `--shot:${d.color}` : ''].filter(Boolean).join(';');
-  return `<div class="arena ${d.ranged ? 'ranged' : ''}" id="arena" data-area="${area.id}" ${style ? `style="${style}"` : ''}>
+  let me = `<div class="fx">${weaponSvg(d, w.level, 84)}</div>`;
+  if (d.twin) me = d.twin.map((k, i) => `<div class="fx ${'ab'[i]}">${weaponSvg(d, w.level, 84, k)}</div>`).join('');
+  if (d.bow) {
+    const [x, y0, y1] = d.bow.string;
+    me = `<div class="fx bow">${weaponSvg(d, w.level, 84, d.bow.art)}<svg class="string" viewBox="0 0 100 100" aria-hidden="true">
+      <polyline id="bowString" points="${x},${y0} ${x},${(y0 + y1) / 2} ${x},${y1}" stroke="#e8fff6" stroke-width="1.2" fill="none"
+        style="filter:drop-shadow(0 0 2px ${d.color})"/></svg></div>`;
+  }
+  const cls = [d.ranged ? 'ranged' : '', d.twin ? 'twin' : ''].join(' ').trim();
+  return `<div class="arena ${cls}" id="arena" data-area="${area.id}" ${style ? `style="${style}"` : ''}>
     ${chip(area.name, 'area-tag big')}
-    <div class="side me"><div class="fx">${weaponSvg(d, w.level, 84)}</div></div>${d.ranged ? '<i class="arrow"></i>' : ''}
+    <div class="side me">${me}</div>${d.ranged ? '<i class="arrow"></i>' : ''}
     <div class="side foe"><div class="hpbar"><i id="hp"></i></div><div class="fx">${monsterArt(area.id, 104)}</div></div>
     <div class="float" id="floatTxt"></div></div>`;
 }
@@ -288,18 +297,39 @@ function lootChips(r) {
   return out.join('');
 }
 
-/** 전투 연출: 무기가 달려들고 (활은 화살을 쏘고), 이기면 몬스터가 쓰러지고 지면 반격. */
+/** 활 시위: 가운데를 뒤로 당겼다가 (0~250ms) 놓으면 살짝 앞으로 튕긴 뒤 제자리. */
+function pullString(bow) {
+  const line = $('bowString');
+  if (!line) return;
+  const [x, y0, y1] = bow.string;
+  const start = performance.now();
+  const frame = (now) => {
+    const t = now - start;
+    let off = 0;
+    if (t < 250) off = -bow.pull * (1 - (1 - t / 250) ** 2);            // 당김 (점점 느리게)
+    else if (t < 270) off = -bow.pull;                                   // 잠깐 멈춤
+    else if (t < 330) off = -bow.pull + (bow.pull + 3) * ((t - 270) / 60); // 놓음
+    else if (t < 420) off = 3 * (1 - (t - 330) / 90);                    // 떨림이 잦아듦
+    line.setAttribute('points', `${x},${y0} ${x + off},${(y0 + y1) / 2} ${x},${y1}`);
+    if (t < 420) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+/** 전투 연출: 무기가 달려들고 (활은 시위를 당겨 화살을 쏘고, 쌍검은 한 자루씩 두 번 베고), 이기면 몬스터가 쓰러지고 지면 반격. */
 function playBattle(r) {
   const arena = $('arena');
   if (!arena) return;
   void arena.offsetWidth; // 애니메이션 다시 시작
   arena.classList.add('fight', r.win ? 'win' : 'lose');
+  const d = L.weaponDef(B, L.selected(S).type);
+  if (d.bow) pullString(d.bow);
   $('hp').style.width = r.win ? '0%' : `${40 + Math.round(Math.random() * 40)}%`;
   const f = $('floatTxt');
   setTimeout(() => {
     f.innerHTML = r.win ? `<div class="chips">${lootChips(r)}</div>` : chip('패배', 'big lack');
     f.classList.add('show');
-  }, 550);
+  }, d.ranged || d.twin ? 850 : 550);
 }
 
 function craftHtml() {

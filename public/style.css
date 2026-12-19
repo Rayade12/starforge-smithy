@@ -201,18 +201,35 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes hurt { 0%,100% { transform: translateX(0); filter: none } 30% { transform: translateX(8px); filter: brightness(2.2) } 60% { transform: translateX(-5px) } }
 @keyframes faint { to { transform: translateY(20px) rotate(25deg) scale(.6); opacity: 0 } }
 @keyframes strike { 0%,100% { transform: translateX(0) } 45% { transform: translateX(-70px) } }
-/* 활 (ranged): 시위를 당겼다 놓고, 화살이 몬스터까지 날아감 */
-.arena.ranged.fight .me .fx { animation: draw .45s ease-out; }
-.arena.ranged.lose .me .fx { animation: draw .45s ease-out, hurt .3s .75s; }
-@keyframes draw { 0%,100% { transform: translateX(0) } 35% { transform: translateX(-10px) scale(.96) } 50% { transform: translateX(4px) } }
-.arena .arrow { position: absolute; left: calc(12% + 14px); bottom: 51px; width: 64px; height: 3px; opacity: 0; pointer-events: none;
+/* 활 (ranged): 제자리에서 시위를 당기면 활대가 휘고, 놓으면 화살이 몬스터까지 날아감 */
+.arena .fx.bow { position: relative; }
+.arena .fx.bow .string { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.arena.ranged.fight .me .fx { animation: flex .42s ease-out; }
+.arena.ranged.lose .me .fx { animation: flex .42s ease-out, hurt .3s 1.05s; }
+@keyframes flex { 0%,100% { transform: none } 60% { transform: scale(1.07, .95) } 72% { transform: scale(.97, 1.02) } }
+.arena.ranged.win .foe .fx { animation: hurt .3s .5s, faint .45s .85s forwards; }
+.arena.ranged.lose .foe .fx { animation: hurt .25s .5s, strike .4s .8s; }
+.arena.ranged .hpbar i, .arena.twin .hpbar i { transition-delay: .5s; }
+.arena .arrow { position: absolute; left: calc(12% + 36px); bottom: 51px; width: 64px; height: 3px; opacity: 0; pointer-events: none;
   background: linear-gradient(90deg, transparent, #e8fff6 30%, #e8fff6); border-radius: 2px;
   filter: drop-shadow(0 0 4px var(--shot)) drop-shadow(0 0 8px var(--shot)); }
 .arena .arrow::after { content: ''; position: absolute; right: -9px; top: -4px; border: 5.5px solid transparent; border-left: 10px solid #fff; }
 .arena .arrow::before { content: ''; position: absolute; left: 14px; top: -3px; width: 10px; height: 9px;
   background: linear-gradient(var(--shot), transparent 45%, transparent 55%, var(--shot)); }
-.arena.ranged.fight .arrow { animation: shoot .28s .15s ease-in forwards; }
-@keyframes shoot { 0% { opacity: 1; left: calc(12% + 14px) } 85% { opacity: 1 } 100% { opacity: 0; left: calc(90% - 110px) } }
+.arena.ranged.fight .arrow { animation: shoot .55s linear forwards; }
+@keyframes shoot { 0% { opacity: 1; left: calc(12% + 36px); animation-timing-function: ease-out }
+  45% { left: calc(12% + 26px) } 49% { left: calc(12% + 26px); animation-timing-function: ease-in }
+  95% { opacity: 1 } 100% { opacity: 0; left: calc(90% - 110px) } }
+
+/* 쌍검 (twin): 두 자루가 한 자루씩 달려들어 두 번 벰 */
+.arena.twin .me .fx.b { position: absolute; left: 22px; bottom: -12px; }
+.arena.twin.fight .me .fx.a { animation: lunge .45s ease-in-out; }
+.arena.twin.fight .me .fx.b { animation: lunge .45s .3s ease-in-out; }
+.arena.twin.lose .me .fx.a { animation: lunge .45s ease-in-out, hurt .3s 1.05s; }
+.arena.twin.lose .me .fx.b { animation: lunge .45s .3s ease-in-out, hurt .3s 1.05s; }
+.arena.twin.win .foe .fx { animation: hurt .3s .2s, hurt2 .3s .5s, faint .45s .85s forwards; }
+.arena.twin.lose .foe .fx { animation: hurt .25s .2s, hurt2 .25s .5s, strike .4s .8s; }
+@keyframes hurt2 { 0%,100% { transform: translateX(0); filter: none } 30% { transform: translateX(8px); filter: brightness(2.2) } 60% { transform: translateX(-5px) } }
 
 /* 사냥터 카드 */
 .areas { display: grid; gap: 8px; }

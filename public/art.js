@@ -91,8 +91,8 @@ function sparkleLayer(level) {
  * @param {number} level 강화 단계
  * @param {number} size 픽셀 크기
  */
-export function weaponSvg(def, level, size = 96) {
-  const url = artUrl('w-' + def.id);
+export function weaponSvg(def, level, size = 96, artKey = def.id) {
+  const url = artUrl('w-' + artKey) || artUrl('w-' + def.id);
   if (url) {
     return `<span class="art" style="width:${size}px;height:${size}px">`
       + `<svg viewBox="0 0 100 100" aria-hidden="true">${glowLayer(level)}</svg>`

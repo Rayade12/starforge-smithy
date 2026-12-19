@@ -21,7 +21,10 @@ SETS = {
         ('scythe',  [(462, 40, 850, 248), (462, 248, 636, 730)], True, (8, 34)),   # dark violet shaft: lower thresholds
         ('eclipse', [(636, 250, 898, 700)], False),   # already a crossed pair: kept as drawn
         ('nova',    [(880, 30, 1118, 460), (880, 460, 1080, 730)], True),
-        ('genesis', [(1128, 40, 1315, 470), (1088, 470, 1315, 720)], True)]),
+        ('genesis', [(1128, 40, 1315, 470), (1088, 470, 1315, 720)], True)],
+        # the bow's string (x0..x1 columns, rows y0..y1, picture coords) is painted out into w-aurora-bare.png:
+        # the game draws its own string so it can be pulled. The string ends are printed in tile pixels.
+        unstring={'aurora': (409, 416, 95, 686, (412.5, 81), (412.5, 699))}),
 }[SET]
 TOP, BOTTOM = SETS['top'], SETS['bottom']
 FULL, SOFT = 70, 22              # colour distance from the background: >= FULL opaque, <= SOFT clear
@@ -56,23 +59,49 @@ for i, (wid, boxes, turn, *th) in enumerate(SETS['weapons']):
     px = rgba.copy(); px[~keep, 3] = 0
     bx0, by0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
     bx1, by1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
-    cell = Image.fromarray(px[by0:by1, bx0:bx1])
-    a = np.asarray(cell)[..., 3]
+    px = px[by0:by1, bx0:bx1].copy()
+    a = px[..., 3]
     # keep the weapon and its own glow: its solid pieces and what lies near them
     solid = a > 200; lab, n = nd.label(solid); sz = nd.sum(solid, lab, range(1, n + 1))
     main = np.isin(lab, [k + 1 for k, z in enumerate(sz) if z >= 300])  # blade, shaft, grip: all the solid parts
     near = nd.binary_dilation(main, iterations=30)
-    px = np.asarray(cell).copy(); px[..., 3] = np.where(near, px[..., 3], 0)
-    cell = Image.fromarray(px)
-    cell = cell.crop(cell.getchannel('A').point(lambda v: 255 if v > 20 else 0).getbbox())
+    px[..., 3] = np.where(near, px[..., 3], 0)
+    layers = [('', px)]
+    ends = None
+    if wid in SETS.get('unstring', {}):
+        x0, x1, y0, y1, top_end, bottom_end = SETS['unstring'][wid]
+        bare = px.copy().astype(float)
+        l, r = x0 - 1 - bx0, x1 + 1 - bx0
+        for x in range(x0 - bx0, x1 - bx0 + 1):   # each painted-out column blends its two outside neighbours
+            f = (x - l) / (r - l)
+            bare[y0 - by0:y1 - by0, x] = (1 - f) * bare[y0 - by0:y1 - by0, l] + f * bare[y0 - by0:y1 - by0, r]
+        layers.append(('-bare', bare.astype(np.uint8)))
+        ends = [(e[0] - bx0, e[1] - by0) for e in (top_end, bottom_end)]
+    full = Image.fromarray(px)
+    box1 = full.getchannel('A').point(lambda v: 255 if v > 20 else 0).getbbox()
     # turn: True = 45 degrees clockwise (tip up -> tip top-right); a number = that many degrees clockwise
-    if turn: cell = cell.rotate(-45 if turn is True else -turn, resample=Image.BICUBIC, expand=True)
-    cell = cell.crop(cell.getchannel('A').point(lambda v: 255 if v > 20 else 0).getbbox())
-    s = 240 / max(cell.size)
-    cell = cell.resize((max(1, round(cell.width * s)), max(1, round(cell.height * s))), Image.LANCZOS)
-    tile = Image.new('RGBA', (256, 256), (0, 0, 0, 0))
-    tile.alpha_composite(cell, ((256 - cell.width) // 2, (256 - cell.height) // 2))
-    name = f'w-{wid}.png'; tile.save(os.path.join(out_dir, name)); files.append(name)
+    deg = 0 if not turn else (-45 if turn is True else -turn)
+    def place(arr, box2=None):
+        c = Image.fromarray(arr).crop(box1)
+        if deg: c = c.rotate(deg, resample=Image.BICUBIC, expand=True)
+        box2 = box2 or c.getchannel('A').point(lambda v: 255 if v > 20 else 0).getbbox()
+        c = c.crop(box2)
+        sc = 240 / max(c.size)
+        c = c.resize((max(1, round(c.width * sc)), max(1, round(c.height * sc))), Image.LANCZOS)
+        t = Image.new('RGBA', (256, 256), (0, 0, 0, 0))
+        t.alpha_composite(c, ((256 - c.width) // 2, (256 - c.height) // 2))
+        return t, box2
+    tile, box2 = place(px)
+    for suffix, arr in layers:
+        t = tile if not suffix else place(arr, box2)[0]
+        name = f'w-{wid}{suffix}.png'; t.save(os.path.join(out_dir, name)); files.append(name)
+    if ends:   # where the string ends land in the 256 tile: put a dot at each and follow it through place()
+        for e in ends:
+            dot = np.zeros_like(px); yy, xx = np.mgrid[0:px.shape[0], 0:px.shape[1]]
+            dot[((xx - e[0]) ** 2 + (yy - e[1]) ** 2) < 16] = 255
+            m = np.asarray(place(dot, box2)[0])[..., 3].astype(float)
+            ys, xs = np.nonzero(m > 0)
+            print(wid, 'string end in tile:', round(float((xs * m[ys, xs]).sum() / m[ys, xs].sum()), 1), round(float((ys * m[ys, xs]).sum() / m[ys, xs].sum()), 1))
     pv.alpha_composite(tile, (i * 256, 0))
 pv.convert('RGB').save(preview)
 print('saved', files)
