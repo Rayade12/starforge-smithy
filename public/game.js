@@ -2,6 +2,7 @@
 // 화면 원칙: 설명 문장 없이 짧은 글자 · 숫자 · 아이콘 · 막대 · 흐림으로 뜻을 전합니다.
 import * as L from './logic.js';
 import { weaponSvg, glowTier, materialSvg, itemSvg, monsterArt, icon, artUrl, loadArt } from './art.js';
+import { initAccount, queueSave } from './account.js';
 
 const SAVE_KEY = 'starforge-save-v1';
 const PREF_KEY = 'starforge-prefs';
@@ -24,7 +25,14 @@ const huntLog = []; // 최근 사냥 결과 (화면용, 저장 안 함)
 let prefs = { muted: false, protect: false, ward: false, luck: false };
 
 // ---------- 저장 ----------
+// 늘 이 브라우저에 저장하고, 로그인했으면 계정(서버)에도 보냅니다 (account.js).
+// t = 마지막 저장 시각: 로그인할 때 브라우저 기록과 계정 기록 중 새것을 가리는 데 씁니다.
 function save() {
+  S.t = Date.now();
+  saveLocal();
+  queueSave(S);
+}
+function saveLocal() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* 저장 불가 — 게임은 계속 */ }
 }
 function loadSaved() {
@@ -531,6 +539,20 @@ async function boot() {
     render();
   });
   render();
+  initAccount({
+    getState: () => S,
+    setState: (saved) => {
+      S = L.loadState(B, JSON.stringify(saved));
+      L.ensureStarter(B, S);
+      saveLocal();
+      huntLog.length = 0;
+      $('result').textContent = '';
+      render();
+    },
+    fresh: () => L.newState(B),
+    toast,
+    confirm: askConfirm,
+  });
 }
 
 boot().catch((err) => {

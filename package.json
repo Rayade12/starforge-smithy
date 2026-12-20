@@ -1,13 +1,17 @@
 {
   "name": "starforge-smithy",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "별빛 대장간 - 무기 강화 브라우저 게임 (빌드 없음, 저장은 브라우저)",
+  "description": "별빛 대장간 - 무기 강화 브라우저 게임 (빌드 없음, 저장은 브라우저 + 구글 로그인 계정)",
   "type": "module",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "test": "node --test tests/"
+  },
+  "dependencies": {
+    "google-auth-library": "^10.9.1",
+    "pg": "^8.23.1"
   },
   "engines": {
     "node": ">=18"

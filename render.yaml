@@ -1,5 +1,6 @@
 # Render 블루프린트: 별빛 대장간 웹 서비스 하나를 만듭니다.
-# 비밀 값은 없습니다. 저장은 플레이어 브라우저(localStorage)에만 합니다.
+# 저장: 플레이어 브라우저(localStorage) + 구글 로그인한 계정은 PostgreSQL(DATABASE_URL, 표 starforge_store).
+# DATABASE_URL 이 없으면 로그인을 끄고 지금처럼 브라우저에만 저장합니다.
 services:
   - type: web
     name: starforge-smithy
@@ -11,3 +12,5 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: DATABASE_URL
+        sync: false
