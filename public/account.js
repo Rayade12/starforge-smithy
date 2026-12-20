@@ -4,6 +4,19 @@
 // - 로그인 중에도 브라우저 저장은 계속하고, 바뀐 기록을 잠시 모아 서버로 보냅니다.
 // 서버 쪽은 server.js 의 /api/… 입니다.
 
+/** 로그인 서버 주소. 실서비스 화면은 정적 사이트라 로그인·저장은 따로 떠 있는 API 서비스(Node, server.js)가 맡습니다.
+ *  표에 없는 주소(내 PC 의 Node 서버 등)는 같은 주소의 /api 를 씁니다.
+ *  내 PC 에서만 ?api=http://localhost:포트 로 바꿔 시험할 수 있습니다. */
+const API_BY_HOST = { 'starforge-smithy.onrender.com': 'https://starforge-smithy-api.onrender.com' };
+const API = (() => {
+  const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const q = local && new URLSearchParams(location.search).get('api');
+  if (q && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(q)) return q;
+  return API_BY_HOST[location.host] || '';
+})();
+const TOKEN_KEY = 'starforge-token'; // 다른 주소의 서버라 쿠키 대신 이 토큰을 Authorization 에 실어 보냄
+const WAKE_MS = 90000; // 무료 서버가 잠들어 있으면 깨어날 때까지 기다리는 시간
+
 const OWNER_KEY = 'starforge-owner'; // 이 브라우저의 저장이 어느 계정(uid) 것인지
 const BACKUP_KEY = 'starforge-save-backup'; // 로그인 때 계정 기록으로 바뀌기 전의 이 브라우저 기록
 const PUSH_DELAY = 1500;
@@ -26,18 +39,37 @@ let status = 'ok'; // ok | sync | err
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 무시 */ } };
 
+const lsDel = (k) => { try { localStorage.removeItem(k); } catch { /* 무시 */ } };
+
 async function call(method, url, body, extra = {}) {
   if (method === 'POST' && !body) body = {}; // 서버는 POST 를 JSON 으로만 받습니다
-  const res = await fetch(url, {
+  const headers = body ? { 'content-type': 'application/json' } : {};
+  const token = lsGet(TOKEN_KEY);
+  if (token) headers.authorization = 'Bearer ' + token;
+  const res = await fetch(API + url, {
     method,
-    credentials: 'same-origin',
-    headers: body ? { 'content-type': 'application/json' } : {},
+    credentials: API ? 'omit' : 'same-origin',
+    headers,
     body: body ? JSON.stringify(body) : undefined,
     ...extra,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || String(res.status)), { status: res.status });
   return data;
+}
+
+/** 잠든 무료 서버가 깨어날 때까지 (최대 WAKE_MS) 다시 시도합니다. 서버가 답한 오류는 바로 넘깁니다. */
+async function callWaking(method, url, body) {
+  const until = Date.now() + WAKE_MS;
+  for (;;) {
+    try {
+      return await call(method, url, body);
+    } catch (e) {
+      const retry = !e.status || e.status === 502 || e.status === 503 && e.message !== 'login off';
+      if (!retry || Date.now() > until) throw e;
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
 }
 
 const played = (s) => !!(s && s.stats && (s.stats.attempts || s.stats.hunts || s.stats.sold || s.stats.crafted));
@@ -68,8 +100,9 @@ function adopt(r) {
 }
 
 async function login(credential) {
-  const r = await call('POST', '/api/login', { credential });
+  const r = await callWaking('POST', '/api/login', { credential });
   if (!r.user) throw new Error(r.error || 'login failed');
+  if (r.token) lsSet(TOKEN_KEY, r.token);
   adopt(r);
 }
 
@@ -92,7 +125,7 @@ async function flush(keepalive = false) {
     await call('POST', '/api/save', { save }, keepalive ? { keepalive: true } : {});
     setStatus(pending ? 'sync' : 'ok');
   } catch (e) {
-    if (e.status === 401) { account = null; renderAccount(); return; } // 로그인이 끝남
+    if (e.status === 401) { account = null; lsDel(TOKEN_KEY); renderAccount(); return; } // 로그인이 끝남
     if (!pending) pending = save;
     setStatus('err');
     timer = setTimeout(flush, 15000);
@@ -175,6 +208,7 @@ async function onLogoutClick() {
   if (!(await hooks.confirm({ html: `${escapeHtml(account.name)} · 로그아웃`, yes: '로그아웃' }))) return;
   await flush();
   await call('POST', '/api/logout').catch(() => {});
+  lsDel(TOKEN_KEY);
   account = null;
   renderAccount();
 }
@@ -192,7 +226,7 @@ export async function initAccount(h) {
     if (document.visibilityState === 'hidden' && pending) flush(true);
   });
   try {
-    cfg = await call('GET', '/api/config');
+    cfg = await callWaking('GET', '/api/config');
   } catch {
     return; // 서버 없음 (파일로 연 경우 등): 브라우저 저장만
   }
@@ -201,9 +235,9 @@ export async function initAccount(h) {
     try { await login(hubToken); return; } catch { /* 토큰이 끝났으면 지난 로그인으로 */ }
   }
   try {
-    const me = await call('GET', '/api/me');
+    const me = await callWaking('GET', '/api/me');
     if (me.user) adopt(me);
-    else renderAccount();
+    else { lsDel(TOKEN_KEY); renderAccount(); }
   } catch {
     renderAccount();
   }

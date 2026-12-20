@@ -37,6 +37,11 @@ let LOGIN = !HOSTED || store.usesDatabase();
 /** 테스트 로그인: 내 PC + config.json 의 allowDevLogin 일 때만. 토큰 대신 'dev:이름' 을 받습니다. */
 const DEV_LOGIN = !HOSTED && local.allowDevLogin === true;
 
+/** 게임 화면은 정적 사이트(starforge-smithy.onrender.com)에서 뜨고, 이 서버는 따로 떠서 /api 만 맡을 수 있습니다.
+ *  그 화면 주소에서 오는 /api 요청을 받습니다. 여러 개는 쉼표로: ALLOWED_ORIGINS=a,b */
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://starforge-smithy.onrender.com,https://game-hub-8ksi.onrender.com')
+  .split(',').map(clean).filter(Boolean);
+
 const SESSION_DAYS = 60;
 const COOKIE = 'starforge_sid';
 const MAX_BODY = 64 * 1024;
@@ -102,8 +107,14 @@ function view(user) {
   return { user: { uid, name: user.name, picture: user.picture }, save: user.save || null, savedAt: user.savedAt || 0 };
 }
 
+/** 로그인 토큰: 같은 주소면 쿠키, 다른 주소(정적 사이트 화면)면 Authorization: Bearer. */
+function tokenOf(req) {
+  const m = /^Bearer\s+([0-9a-f]{64})$/i.exec(req.headers.authorization || '');
+  return m ? m[1].toLowerCase() : cookieOf(req, COOKIE);
+}
+
 async function sessionUser(req) {
-  const token = cookieOf(req, COOKIE);
+  const token = tokenOf(req);
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
   const s = await store.get(store.sessionKey(token));
   if (!s || s.exp < Date.now()) return null;
@@ -151,7 +162,7 @@ async function api(req, res, url) {
     await store.put('u:' + who.id, user);
     const token = crypto.randomBytes(32).toString('hex');
     await store.put(store.sessionKey(token), { userId: who.id, exp: Date.now() + SESSION_DAYS * 86400000 });
-    return sendJson(res, 200, view(user), { 'set-cookie': cookieLine(req, token, SESSION_DAYS * 86400) });
+    return sendJson(res, 200, { ...view(user), token }, { 'set-cookie': cookieLine(req, token, SESSION_DAYS * 86400) });
   }
 
   const s = await sessionUser(req);
@@ -184,6 +195,16 @@ const server = http.createServer(async (req, res) => {
     return res.end('ok');
   }
   if (url.pathname.startsWith('/api/')) {
+    const origin = req.headers.origin;
+    // 내 PC 에서 시험할 때는 http://localhost:포트 도 받습니다.
+    if (origin && (ALLOWED_ORIGINS.includes(origin) || (!HOSTED && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)))) {
+      res.setHeader('access-control-allow-origin', origin);
+      res.setHeader('vary', 'Origin');
+      res.setHeader('access-control-allow-headers', 'Content-Type, Authorization');
+      res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+      res.setHeader('access-control-max-age', '86400');
+      if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    }
     try {
       return await api(req, res, url);
     } catch (e) {

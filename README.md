@@ -19,7 +19,8 @@
 ## 로그인과 계정 저장
 
 - 게임 모음 허브에서 열면 주소의 `#hub_login=<구글 토큰>`으로 바로 로그인합니다 (토큰은 주소에서 지움). 아니면 머리줄의 구글 버튼, 또는 로그인 없이 플레이.
-- 서버(`server.js`, `store.js`)는 구글 토큰을 확인하고 60일 로그인 쿠키(`starforge_sid`)를 줍니다. 진행 기록은 PostgreSQL 표 `starforge_store`에 계정마다 한 줄.
+- 실서비스: 화면은 정적 사이트 `starforge-smithy.onrender.com`(public/), 로그인·저장은 웹 서비스 `starforge-smithy-api.onrender.com`(server.js). 주소 표는 `public/account.js`의 `API_BY_HOST`.
+- 서버(`server.js`, `store.js`)는 구글 토큰을 확인하고 60일 로그인 토큰을 줍니다 (다른 주소라 `Authorization: Bearer`, 같은 주소면 쿠키 `starforge_sid`). 받는 화면 주소는 `ALLOWED_ORIGINS`. 진행 기록은 PostgreSQL 표 `starforge_store`에 계정마다 한 줄.
 - 처음 로그인하면 그 브라우저에서 키운 기록이 계정으로 옮겨집니다. 계정에 기록이 이미 있으면 계정 기록을 쓰고, 브라우저 기록은 `starforge-save-backup`에 남깁니다.
 - Render 환경 변수: `DATABASE_URL`(필수, 없으면 로그인이 꺼지고 브라우저 저장만), `GOOGLE_CLIENT_ID`(선택, 기본은 허브와 같은 ID), `HUB_GOOGLE_CLIENT_IDS`(선택).
 - 내 PC 시험: `config.json`에 `{ "allowDevLogin": true }` → 🔑 테스트 로그인, `#hub_login=dev%3A이름`. 기록은 `data/db.json`. (두 파일 모두 저장소에 올리지 않음)
