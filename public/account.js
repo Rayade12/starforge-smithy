@@ -1,28 +1,20 @@
-// 별빛 대장간 — 구글 로그인과 계정 저장 (화면 쪽).
-// - 게임 모음(허브)에서 열리면 주소의 #hub_login=<구글 토큰> 으로 바로 로그인합니다 (토큰은 주소에서 지움).
-// - 아니면 머리줄의 구글 버튼으로 로그인하거나, 로그인 없이 지금처럼 이 브라우저에만 저장하며 놉니다.
-// - 로그인 중에도 브라우저 저장은 계속하고, 바뀐 기록을 잠시 모아 서버로 보냅니다.
-// 서버 쪽은 server.js 의 /api/… 입니다.
+// 별빛 대장간 — 허브 아이디로 진행 기록 저장 (Firebase).
+// - 게임 모음(허브)과 원형 점 잇기가 쓰는 Firebase 프로젝트를 같이 씁니다. 같은 구글 아이디는 어느 게임에서나 같은 uid.
+// - 허브에서 열리면 주소의 #hub_login=<구글 토큰> 으로 바로 로그인합니다 (토큰은 주소에서 지움).
+//   한 번 로그인하면 Firebase 가 이 브라우저에 로그인을 기억합니다 (새로고침해도 유지).
+// - 기록 칸: Firestore starforge/{uid} = { save: 게임 상태(JSON 글자), t: 저장 시각, updated }.
+//   규칙(Firebase 콘솔 > Firestore > 규칙)으로 본인 기록만 읽고 씁니다.
+// - 로그인 중에도 브라우저 저장은 계속하고, 바뀐 기록을 잠시 모아 Firestore 로 보냅니다.
+import { firebaseConfig } from './firebase-config.js';
 
-/** 로그인 서버 주소. 실서비스 화면은 정적 사이트라 로그인·저장은 따로 떠 있는 API 서비스(Node, server.js)가 맡습니다.
- *  표에 없는 주소(내 PC 의 Node 서버 등)는 같은 주소의 /api 를 씁니다.
- *  내 PC 에서만 ?api=http://localhost:포트 로 바꿔 시험할 수 있습니다. */
-const API_BY_HOST = { 'starforge-smithy.onrender.com': 'https://starforge-smithy-api.onrender.com' };
-const API = (() => {
-  const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  const q = local && new URLSearchParams(location.search).get('api');
-  if (q && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(q)) return q;
-  return API_BY_HOST[location.host] || '';
-})();
-const TOKEN_KEY = 'starforge-token'; // 다른 주소의 서버라 쿠키 대신 이 토큰을 Authorization 에 실어 보냄
-const WAKE_MS = 90000; // 무료 서버가 잠들어 있으면 깨어날 때까지 기다리는 시간
-
-const OWNER_KEY = 'starforge-owner'; // 이 브라우저의 저장이 어느 계정(uid) 것인지
-const BACKUP_KEY = 'starforge-save-backup'; // 로그인 때 계정 기록으로 바뀌기 전의 이 브라우저 기록
-const PUSH_DELAY = 1500;
+const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const COLLECTION = 'starforge';
+const OWNER_KEY = 'starforge-owner'; // 이 브라우저의 저장이 어느 아이디(uid) 것인지
+const BACKUP_KEY = 'starforge-save-backup'; // 로그인 때 아이디 기록으로 바뀌기 전의 이 브라우저 기록
+const PUSH_DELAY = 2000;
 
 /** 허브에서 넘어온 구글 토큰. 모듈을 읽자마자 꺼내고 주소에서 지웁니다. */
-const hubToken = (() => {
+let hubToken = (() => {
   const m = /(?:^#|&)hub_login=([^&]+)/.exec(location.hash || '');
   if (!m) return null;
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 주소는 그대로 */ }
@@ -30,7 +22,7 @@ const hubToken = (() => {
 })();
 
 let hooks;
-let cfg = null;
+let A, F, auth, db; // Firebase 인증 · 저장소
 let account = null; // { uid, name, picture }
 let pending = null;
 let timer = null;
@@ -38,58 +30,24 @@ let status = 'ok'; // ok | sync | err
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 무시 */ } };
-
-const lsDel = (k) => { try { localStorage.removeItem(k); } catch { /* 무시 */ } };
-
-async function call(method, url, body, extra = {}) {
-  if (method === 'POST' && !body) body = {}; // 서버는 POST 를 JSON 으로만 받습니다
-  const headers = body ? { 'content-type': 'application/json' } : {};
-  const token = lsGet(TOKEN_KEY);
-  if (token) headers.authorization = 'Bearer ' + token;
-  const res = await fetch(API + url, {
-    method,
-    credentials: API ? 'omit' : 'same-origin',
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-    ...extra,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || String(res.status)), { status: res.status });
-  return data;
-}
-
-/** 잠든 무료 서버가 깨어날 때까지 (최대 WAKE_MS) 다시 시도합니다. 서버가 답한 오류는 바로 넘깁니다. */
-async function callWaking(method, url, body) {
-  const until = Date.now() + WAKE_MS;
-  for (;;) {
-    try {
-      return await call(method, url, body);
-    } catch (e) {
-      const retry = !e.status || e.status === 502 || e.status === 503 && e.message !== 'login off';
-      if (!retry || Date.now() > until) throw e;
-      await new Promise((r) => setTimeout(r, 3000));
-    }
-  }
-}
-
 const played = (s) => !!(s && s.stats && (s.stats.attempts || s.stats.hunts || s.stats.sold || s.stats.crafted));
+const docRef = () => F.doc(db, COLLECTION, account.uid);
 
-/** 로그인 직후: 이 브라우저의 기록과 계정 기록 중 무엇을 쓸지 정합니다. */
-function adopt(r) {
-  account = r.user;
+/** 로그인 직후: 이 브라우저의 기록과 아이디 기록 중 무엇을 쓸지 정합니다. */
+function adopt(user, server) {
+  account = user;
   const localState = hooks.getState();
   const owner = lsGet(OWNER_KEY);
-  const server = r.save;
   if (!server && (!owner || owner === account.uid)) {
-    // 처음 로그인: 지금까지 이 브라우저에서 (로그인 없이) 키운 기록을 계정으로 옮깁니다.
+    // 처음 로그인: 지금까지 이 브라우저에서 (로그인 없이) 키운 기록을 아이디로 옮깁니다.
     queueSave(localState, true);
   } else if (!server) {
-    // 다른 계정이 쓰던 기기에서 새 계정: 앞 계정의 기록은 넘기지 않고 새로 시작합니다.
+    // 다른 아이디가 쓰던 기기에서 새 아이디: 앞 아이디의 기록은 넘기지 않고 새로 시작합니다.
     if (played(localState)) lsSet(BACKUP_KEY, JSON.stringify(localState));
     hooks.setState(hooks.fresh());
     queueSave(hooks.getState(), true);
   } else if (owner === account.uid && (localState.t || 0) > (server.t || 0)) {
-    // 같은 계정인데 이 브라우저 기록이 더 새것 (지난번에 못 보낸 기록): 서버로 보냅니다.
+    // 같은 아이디인데 이 브라우저 기록이 더 새것 (지난번에 못 보낸 기록): 아이디로 보냅니다.
     queueSave(localState, true);
   } else {
     if (owner !== account.uid && played(localState)) lsSet(BACKUP_KEY, JSON.stringify(localState));
@@ -99,14 +57,7 @@ function adopt(r) {
   renderAccount();
 }
 
-async function login(credential) {
-  const r = await callWaking('POST', '/api/login', { credential });
-  if (!r.user) throw new Error(r.error || 'login failed');
-  if (r.token) lsSet(TOKEN_KEY, r.token);
-  adopt(r);
-}
-
-/** 바뀐 기록을 서버로 보냅니다 (잠시 모아서). 로그인 안 했으면 아무 것도 안 합니다. */
+/** 바뀐 기록을 아이디로 보냅니다 (잠시 모아서). 로그인 안 했으면 아무 것도 안 합니다. */
 export function queueSave(state, now = false) {
   if (!account) return;
   pending = state;
@@ -114,7 +65,7 @@ export function queueSave(state, now = false) {
   timer = setTimeout(flush, now ? 0 : PUSH_DELAY);
 }
 
-async function flush(keepalive = false) {
+async function flush() {
   clearTimeout(timer);
   timer = null;
   if (!account || !pending) return;
@@ -122,10 +73,10 @@ async function flush(keepalive = false) {
   pending = null;
   setStatus('sync');
   try {
-    await call('POST', '/api/save', { save }, keepalive ? { keepalive: true } : {});
+    await F.setDoc(docRef(), { save: JSON.stringify(save), t: save.t || Date.now(), updated: F.serverTimestamp() });
     setStatus(pending ? 'sync' : 'ok');
   } catch (e) {
-    if (e.status === 401) { account = null; lsDel(TOKEN_KEY); renderAccount(); return; } // 로그인이 끝남
+    console.warn('기록 저장 실패:', e.code || e.message);
     if (!pending) pending = save;
     setStatus('err');
     timer = setTimeout(flush, 15000);
@@ -137,29 +88,19 @@ function setStatus(s) {
   const dot = document.getElementById('acctState');
   if (dot) {
     dot.textContent = { ok: '☁', sync: '☁…', err: '⚠' }[s];
-    dot.title = { ok: '저장됨', sync: '저장 중', err: '서버 저장 실패 · 기기에는 저장됨' }[s];
+    dot.title = { ok: '저장됨', sync: '저장 중', err: '저장 실패 · 기기에는 저장됨' }[s];
   }
 }
 
-function loadGoogle() {
-  if (window.google?.accounts?.id) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://accounts.google.com/gsi/client';
-    s.async = true;
-    s.onload = resolve;
-    s.onerror = reject;
-    document.head.appendChild(s);
-  });
-}
+const G_ICON = '<svg viewBox="0 0 48 48" width="16" height="16" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.2-8.5 2.2-6.3 0-11.6-4.1-13.5-9.8l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
 function renderAccount() {
   const box = document.getElementById('acct');
   if (!box) return;
   box.innerHTML = '';
+  const b = document.createElement('button');
+  b.className = 'icon acct-me';
   if (account) {
-    const b = document.createElement('button');
-    b.className = 'icon acct-me';
     b.setAttribute('aria-label', `${account.name} · 로그아웃`);
     if (account.picture) {
       const img = document.createElement('img');
@@ -178,42 +119,60 @@ function renderAccount() {
     setStatus(status);
     return;
   }
-  if (!cfg?.login) return;
-  if (cfg.devLogin) {
-    const b = document.createElement('button');
-    b.className = 'icon';
-    b.title = '테스트 로그인';
-    b.textContent = '🔑';
-    b.addEventListener('click', () => {
-      const name = (prompt('이름') || '').trim();
-      if (name) login('dev:' + name).catch(() => hooks.toast('⚠ 로그인'));
-    });
-    box.appendChild(b);
-  }
-  if (cfg.googleClientId) {
-    const g = document.createElement('div');
-    g.className = 'gbtn';
-    box.appendChild(g);
-    loadGoogle().then(() => {
-      window.google.accounts.id.initialize({
-        client_id: cfg.googleClientId,
-        callback: (r) => login(r.credential).catch(() => hooks.toast('⚠ 로그인')),
-      });
-      window.google.accounts.id.renderButton(g, { type: 'icon', shape: 'circle', size: 'small', theme: 'filled_black' });
-    }).catch(() => { g.remove(); });
+  if (!auth) return;
+  b.classList.add('gbtn');
+  b.setAttribute('aria-label', '구글 로그인');
+  b.title = '구글 로그인';
+  b.innerHTML = G_ICON;
+  b.addEventListener('click', loginPopup);
+  box.appendChild(b);
+}
+
+async function loginPopup() {
+  const provider = new A.GoogleAuthProvider();
+  try {
+    await A.signInWithPopup(auth, provider);
+  } catch (e) {
+    if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment'].includes(e.code)) {
+      await A.signInWithRedirect(auth, provider).catch(() => hooks.toast('⚠ 로그인'));
+    } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
+      console.warn('로그인 실패:', e.code || e.message);
+      hooks.toast('⚠ 로그인');
+    }
   }
 }
 
 async function onLogoutClick() {
   if (!(await hooks.confirm({ html: `${escapeHtml(account.name)} · 로그아웃`, yes: '로그아웃' }))) return;
   await flush();
-  await call('POST', '/api/logout').catch(() => {});
-  lsDel(TOKEN_KEY);
-  account = null;
-  renderAccount();
+  await A.signOut(auth).catch(() => {});
 }
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** 로그인 상태가 바뀔 때마다 (처음 열 때 포함) 불립니다. */
+async function onUser(u) {
+  if (!u) {
+    account = null;
+    pending = null;
+    renderAccount();
+    return;
+  }
+  if (account && account.uid === u.uid) return;
+  const user = { uid: u.uid, name: u.displayName || '대장장이', picture: u.photoURL || '' };
+  let server = null;
+  try {
+    const snap = await F.getDoc(F.doc(db, COLLECTION, u.uid));
+    const d = snap.exists() ? snap.data() : null;
+    if (d && typeof d.save === 'string') server = JSON.parse(d.save);
+  } catch (e) {
+    // 기록을 못 읽었으면 덮어쓰지 않도록 로그인 표시만 하고 저장은 하지 않습니다.
+    console.warn('기록 불러오기 실패:', e.code || e.message);
+    hooks.toast('⚠ 기록');
+    return;
+  }
+  adopt(user, server);
+}
 
 /**
  * 로그인을 시작합니다. 게임은 기다리지 않고 먼저 뜹니다.
@@ -223,22 +182,27 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 export async function initAccount(h) {
   hooks = h;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && pending) flush(true);
+    if (document.visibilityState === 'hidden' && pending) flush();
   });
   try {
-    cfg = await callWaking('GET', '/api/config');
-  } catch {
-    return; // 서버 없음 (파일로 연 경우 등): 브라우저 저장만
+    const [{ initializeApp }, auths, store] = await Promise.all([
+      import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js'),
+    ]);
+    A = auths;
+    F = store;
+    const app = initializeApp(firebaseConfig);
+    auth = A.getAuth(app);
+    db = F.getFirestore(app);
+  } catch (e) {
+    console.warn('로그인 기능을 불러오지 못했습니다 (이 브라우저에만 저장):', e.message);
+    return;
   }
-  if (!cfg.login) return;
   if (hubToken) {
-    try { await login(hubToken); return; } catch { /* 토큰이 끝났으면 지난 로그인으로 */ }
+    const t = hubToken;
+    hubToken = null;
+    // 허브 아이디로 로그인 (다른 아이디로 로그인돼 있었으면 허브 아이디로 바뀜). 토큰이 끝났으면 지난 로그인 그대로.
+    await A.signInWithCredential(auth, A.GoogleAuthProvider.credential(t))
+      .catch((e) => console.warn('허브 로그인 실패:', e.code || e.message));
   }
-  try {
-    const me = await callWaking('GET', '/api/me');
-    if (me.user) adopt(me);
-    else { lsDel(TOKEN_KEY); renderAccount(); }
-  } catch {
-    renderAccount();
-  }
+  A.onAuthStateChanged(auth, (u) => { onUser(u).catch((e) => console.warn(e)); });
 }

@@ -14,16 +14,15 @@
   행운 부적(다음 강화 성공 +10%), 보호 주문서(다음 강화 파괴 → 하락, 보호막 골드 없이).
 - **도감**: 무기마다 +5/+10/+15/+20에 처음 닿으면 도감 점수. 점수마다 판매가와 성공 확률이 영구로 오릅니다.
 - **빈손 구제**: 무기도 돈도 없으면 나뭇가지 단검을 하나 받습니다.
-- 진행 기록은 늘 플레이어 **브라우저(localStorage)** 에 저장됩니다. **구글 로그인**하면 계정(서버)에도 저장되어 다른 기기에서 이어집니다.
+- 진행 기록은 늘 플레이어 **브라우저(localStorage)** 에 저장됩니다. **허브 아이디(구글)로 로그인**하면 Firebase 에도 저장되어 다른 기기에서 이어집니다.
 
-## 로그인과 계정 저장
+## 허브 아이디로 저장 (Firebase)
 
-- 게임 모음 허브에서 열면 주소의 `#hub_login=<구글 토큰>`으로 바로 로그인합니다 (토큰은 주소에서 지움). 아니면 머리줄의 구글 버튼, 또는 로그인 없이 플레이.
-- 실서비스: 화면은 정적 사이트 `starforge-smithy.onrender.com`(public/), 로그인·저장은 웹 서비스 `starforge-smithy-api.onrender.com`(server.js). 주소 표는 `public/account.js`의 `API_BY_HOST`.
-- 서버(`server.js`, `store.js`)는 구글 토큰을 확인하고 60일 로그인 토큰을 줍니다 (다른 주소라 `Authorization: Bearer`, 같은 주소면 쿠키 `starforge_sid`). 받는 화면 주소는 `ALLOWED_ORIGINS`. 진행 기록은 PostgreSQL 표 `starforge_store`에 계정마다 한 줄.
-- 처음 로그인하면 그 브라우저에서 키운 기록이 계정으로 옮겨집니다. 계정에 기록이 이미 있으면 계정 기록을 쓰고, 브라우저 기록은 `starforge-save-backup`에 남깁니다.
-- Render 환경 변수: `DATABASE_URL`(필수, 없으면 로그인이 꺼지고 브라우저 저장만), `GOOGLE_CLIENT_ID`(선택, 기본은 허브와 같은 ID), `HUB_GOOGLE_CLIENT_IDS`(선택).
-- 내 PC 시험: `config.json`에 `{ "allowDevLogin": true }` → 🔑 테스트 로그인, `#hub_login=dev%3A이름`. 기록은 `data/db.json`. (두 파일 모두 저장소에 올리지 않음)
+- 게임 모음 허브·원형 점 잇기와 같은 Firebase 프로젝트(`public/firebase-config.js`)를 씁니다. 같은 구글 아이디는 어느 게임에서나 같은 uid.
+- 허브에서 열면 주소의 `#hub_login=<구글 토큰>`으로 바로 로그인합니다 (토큰은 주소에서 지움). 아니면 머리줄의 구글(G) 버튼, 또는 로그인 없이 플레이. 로그인은 Firebase 가 브라우저에 기억합니다.
+- 기록 칸: Firestore `starforge/{uid}` = `{ save: 게임 상태 JSON 글자, t: 저장 시각, updated }`. 본인만 읽고 쓰는 규칙은 Firebase 콘솔 > Firestore > 규칙에 있어야 합니다.
+- 처음 로그인하면 그 브라우저에서 키운 기록이 아이디로 옮겨집니다. 아이디에 기록이 이미 있으면 아이디 기록을 쓰고, 브라우저 기록은 `starforge-save-backup`에 남깁니다.
+- 서버(`server.js`)는 지금처럼 파일만 내보냅니다. 실서비스는 Render 정적 사이트(public/).
 
 ## 수치 바꾸기
 

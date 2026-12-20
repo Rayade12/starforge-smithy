@@ -34,6 +34,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .acct-me { display: inline-flex; align-items: center; gap: 3px; }
 .acct-me img { width: 22px; height: 22px; border-radius: 50%; }
 #acctState { font-size: 12px; color: var(--muted); }
+.acct .gbtn { width: 26px; height: 26px; padding: 0; justify-content: center; border-radius: 50%; background: #fff; }
 
 .anvil {
   margin-top: 12px; background: linear-gradient(180deg, var(--card), var(--bg2));
