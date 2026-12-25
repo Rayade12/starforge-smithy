@@ -25,7 +25,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .top h1 { font-size: 20px; margin: 0; letter-spacing: 1px; color: var(--gold); text-shadow: 0 0 12px #ffd76a55; }
-.res { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+.res { margin-left: auto; display: flex; gap: 10px; align-items: center; font-size: 14px; }
 .res b { font-variant-numeric: tabular-nums; }
 .icon { background: none; border: 0; font-size: 16px; padding: 2px 4px; }
 /* 계정: 구글 버튼 또는 내 사진 + 저장 표시 */
