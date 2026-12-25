@@ -20,6 +20,7 @@ let S; // 상태
 let tab = 'rack';
 let busy = false;
 let huntReadyAt = 0;
+let huntMode = 'area'; // 사냥 탭: 'area' 던전 | 'endless' 무한 던전
 let arenaArea = null; // 전투 화면과 던전 목록에 띄울 사냥터
 let areaObserver = null; // 던전 목록 너비가 바뀌면 카드 높이를 다시 맞춤
 let autoTimer = null; // AUTO 사냥이 켜져 있으면 타이머
@@ -129,6 +130,11 @@ function askConfirm({ art = '', html, yes = '확인' }) {
   });
 }
 
+/** 무기 옵션 칩. */
+const optChips = (w) => (w.opts || []).map((o) => chip(`${B.options.kinds.find((k) => k.id === o.id).name} +${o.v}%`, 'opt')).join('');
+/** 보상 칩: { luck: 1, stars: 60 } → 아이콘 ×개수. */
+const rewardChips = (r) => Object.entries(r).map(([id, n]) => (id === 'stars' ? starChip(n) : chip(`${itemSvg(id, 16)}×${n}`))).join('');
+
 // ---------- 모루 ----------
 function enchantOpts() {
   return { protect: prefs.protect, ward: prefs.ward, luck: prefs.luck };
@@ -185,6 +191,7 @@ function renderAnvil() {
     $('enchantLabel').textContent = '강화';
     btn.disabled = true;
     $('lockBtn').hidden = true;
+    $('opts').innerHTML = '';
     sellBtn.innerHTML = `${icon('sell', 18)}판매`;
     sellBtn.disabled = true;
     return;
@@ -192,7 +199,10 @@ function renderAnvil() {
   const d = L.weaponDef(B, w.type);
   $('weaponArt').innerHTML = weaponSvg(d, w.level, 120);
   $('wname').innerHTML = wName(w);
-  $('wstats').innerHTML = tierChip(w.level) + atkChip(L.attack(B, w));
+  $('wstats').innerHTML = tierChip(w.level) + atkChip(L.attack(B, w, S));
+  const rc = L.rerollCost(B, w);
+  const noRoll = busy || S.gold < rc.gold || S.stars < rc.stars;
+  $('opts').innerHTML = `${optChips(w) || chip('옵션 —', 'opt none')}<button class="reroll" id="rerollBtn" ${noRoll ? 'disabled' : ''} title="옵션 다시 뽑기">🎲 ${COIN}${fmt(rc.gold)} ⭐${rc.stars}</button>`;
   sellBtn.innerHTML = `${w.locked ? '🔒' : icon('sell', 18)}<b>${fmt(L.sellPrice(B, S, w))}</b>`;
   sellBtn.disabled = busy || !!w.locked;
   const lock = $('lockBtn');
@@ -230,9 +240,16 @@ function renderAnvil() {
 function renderPanel() {
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   const p = $('panel');
-  const html = { rack: rackHtml, shop: shopHtml, hunt: huntHtml, craft: craftHtml, codex: codexHtml, stats: statsHtml }[tab];
+  const html = { rack: rackHtml, shop: shopHtml, hunt: huntHtml, craft: craftHtml, quest: questHtml, codex: codexHtml, stats: statsHtml }[tab];
   p.innerHTML = html();
   if (tab === 'hunt') { setupAreaScroll(); renderAuto(); }
+  renderDot();
+}
+
+/** 받을 보상이나 환생이 있으면 임무 탭에 점. */
+function renderDot() {
+  const on = L.canRebirth(B, S) || L.dailyList(B, S).some((m) => m.done && !m.claimed);
+  document.querySelector('[data-tab="quest"]').classList.toggle('dot', on);
 }
 
 function rackHtml() {
@@ -241,7 +258,7 @@ function rackHtml() {
     return `<div class="row pick ${w.id === S.selectedId ? 'sel' : ''}" data-pick="${w.id}">
       ${weaponSvg(d, w.level, 44)}
       <div class="info"><div class="t">${wName(w)}</div>
-      <div class="chips">${atkChip(L.attack(B, w))}${coinChip(L.sellPrice(B, S, w))}</div></div>
+      <div class="chips">${atkChip(L.attack(B, w, S))}${coinChip(L.sellPrice(B, S, w))}${optChips(w)}</div></div>
       <button class="lock" data-lock="${w.id}" aria-pressed="${!!w.locked}" aria-label="판매 잠금" title="판매 잠금">${w.locked ? '🔒' : '🔓'}</button></div>`;
   }).join('');
   const pips = Array.from({ length: B.rackSize }, (_, i) => `<i class="${i < S.weapons.length ? 'on' : ''}"></i>`).join('');
@@ -253,16 +270,23 @@ function shopHtml() {
   const rows = B.weapons.map((d) => {
     const can = S.gold >= d.price && !full;
     return `<div class="row ${can ? '' : 'dim'}">${weaponSvg(d, 0, 44)}
-      <div class="info"><div class="t">${d.name}</div><div class="chips">${atkChip(d.atk)}</div></div>
+      <div class="info"><div class="t">${d.name}</div><div class="chips">${atkChip(L.attack(B, { type: d.id, level: 0 }, S))}</div></div>
       <button class="buy" data-buy="${d.id}" ${can ? '' : 'disabled'}>${COIN}${fmt(d.price)}</button></div>`;
   }).join('');
   return `<div class="list">${rows}</div>`;
 }
 
 // ----- 사냥 (전투 화면) -----
-function arenaHtml(w) {
-  const area = B.hunt.areas.find((a) => a.id === arenaArea) || B.hunt.areas[0];
-  const bg = artUrl('bg-' + area.id);
+/** 지금 싸울 곳: 고른 던전 또는 무한 던전의 다음 층. */
+function fightDef() {
+  if (huntMode === 'endless') return L.towerFloor(B, S.tower.best + 1);
+  return B.hunt.areas.find((a) => a.id === arenaArea) || B.hunt.areas[0];
+}
+const fightKey = (a) => a.id + (a.floor || '');
+
+function arenaHtml(w, area = fightDef()) {
+  const art = area.art || area.id;
+  const bg = artUrl('bg-' + art);
   const d = L.weaponDef(B, w.type);
   const style = [bg ? `--bgimg:url('${bg}')` : '', d.ranged ? `--shot:${d.color}` : ''].filter(Boolean).join(';');
   let me = `<div class="fx">${weaponSvg(d, w.level, 84)}</div>`;
@@ -274,10 +298,10 @@ function arenaHtml(w) {
         style="filter:drop-shadow(0 0 2px ${d.color})"/></svg></div>`;
   }
   const cls = [d.ranged ? 'ranged' : '', d.twin ? 'twin' : ''].join(' ').trim();
-  return `<div class="arena ${cls}" id="arena" data-area="${area.id}" ${style ? `style="${style}"` : ''}>
-    ${chip(area.name, 'area-tag big')}
+  return `<div class="arena ${cls}" id="arena" data-area="${art}" data-key="${fightKey(area)}" ${style ? `style="${style}"` : ''}>
+    ${chip(`${area.boss ? '👑 ' : ''}${area.name}`, 'area-tag big')}
     <div class="side me">${me}</div>${d.ranged ? '<i class="arrow"></i>' : ''}
-    <div class="side foe"><div class="hpbar"><i id="hp"></i></div><div class="fx">${monsterArt(area.id, 104)}</div></div>
+    <div class="side foe"><div class="hpbar"><i id="hp"></i></div><div class="fx">${monsterArt(art, area.boss ? 128 : 104)}</div></div>
     <div class="float" id="floatTxt"></div></div>`;
 }
 
@@ -288,19 +312,53 @@ function winColor(ch) {
 function huntHtml() {
   const w = L.selected(S);
   if (!w) return '<div class="empty">—</div>';
+  const mode = (id, name) => `<button data-mode="${id}" class="${huntMode === id ? 'on' : ''}" aria-pressed="${huntMode === id}">${name}</button>`;
+  const modes = `<div class="modes">${mode('area', '던전')}${mode('endless', `무한 던전 ${S.tower.best}층`)}</div>`;
+  const auto = '<button class="auto" id="autoBtn" data-auto></button>';
+  const log = `<div id="huntLog">${logHtml()}</div>`;
+  if (huntMode === 'endless') return `${modes}${arenaHtml(w)}${auto}<div id="floorCard">${floorHtml()}</div>${log}`;
   const dr = B.hunt.drops;
-  const cards = B.hunt.areas.map((a) => {
-    const ch = L.huntChance(B, w, a);
+  const more = 1 + L.optValue(w, 'drop') / 100;
+  const cards = B.hunt.areas.map((a, i) => {
+    if (!L.areaOpen(B, S, a.id)) {
+      const prev = B.hunt.areas[i - 1];
+      const have = S.wins[prev.id] || 0;
+      return `<button class="area locked ${a.id === arenaArea ? 'on' : ''}" data-hunt="${a.id}">
+        <span class="nm">🔒 ${a.name}</span><span class="pct">${have}/${B.hunt.unlock.wins}</span>
+        <span class="winbar"><i style="width:${(have / B.hunt.unlock.wins) * 100}%;background:var(--gold)"></i></span>
+        <span class="drops">${chip(`${prev.name} 승리 ${B.hunt.unlock.wins}`)}</span></button>`;
+    }
+    const ch = L.huntChance(B, w, a, S);
     const mats = a.materials.map((id) => materialSvg(L.materialDef(B, id), 18)).join('');
     const weps = a.weapons.map((t) => weaponSvg(L.weaponDef(B, t), 0, 22)).join('');
-    return `<button class="area ${a.id === arenaArea ? 'on' : ''} ${ch <= B.hunt.minChance ? 'dim' : ''}" data-hunt="${a.id}">
+    return `<button class="area ${a.id === arenaArea ? 'on' : ''} ${ch < 5 ? 'dim' : ''}" data-hunt="${a.id}">
       <span class="nm">${a.name}</span><span class="pct" style="color:${winColor(ch)}">${pct(ch)}</span>
       <span class="winbar"><i style="width:${ch}%;background:${winColor(ch)}"></i></span>
-      <span class="drops">${chip(`${COIN}${fmt(a.gold[0])}~${fmt(a.gold[1])}`)}${chip(`⭐${a.stars[0]}~${a.stars[1]}`)}
-        <span class="sep"></span>${chip(`${mats} ${dr.materialChance}%`)}${chip(`${weps} ${dr.weaponChance}%`)}</span></button>`;
+      <span class="drops">${chip(`${COIN}${goldRange(w, a)}`)}${chip(`⭐${a.stars[0]}~${a.stars[1]}`)}
+        <span class="sep"></span>${chip(`${mats} ${pct(dr.materialChance * more)}`)}${chip(`${weps} ${pct(dr.weaponChance * more)}`)}</span></button>`;
   }).join('');
-  return arenaHtml(w) + `<button class="auto" id="autoBtn" data-auto></button><div class="area-pick"><div class="areas" id="areas">${cards}</div>
-    <div class="area-nav"><button class="icon" id="areaUp" aria-label="이전 던전">▲</button><span id="areaPos"></span><button class="icon" id="areaDown" aria-label="다음 던전">▼</button></div></div><div id="huntLog">${logHtml()}</div>`;
+  return `${modes}${arenaHtml(w)}${auto}<div class="area-pick"><div class="areas" id="areas">${cards}</div>
+    <div class="area-nav"><button class="icon" id="areaUp" aria-label="이전 던전">▲</button><span id="areaPos"></span><button class="icon" id="areaDown" aria-label="다음 던전">▼</button></div></div>${log}`;
+}
+
+/** 사냥 골드 범위 (환생·옵션 반영). */
+function goldRange(w, a) {
+  const k = L.rebirthMult(B, S).gold * (1 + L.optValue(w, 'gold') / 100);
+  const [lo, hi] = a.gold.map((g) => fmt(g * k));
+  return lo === hi ? lo : `${lo}~${hi}`;
+}
+
+/** 무한 던전: 다음 층 카드. */
+function floorHtml() {
+  const w = L.selected(S);
+  const f = L.towerFloor(B, S.tower.best + 1);
+  const ch = L.huntChance(B, w, f, S);
+  const left = (B.tower.bossEvery - (f.floor % B.tower.bossEvery)) % B.tower.bossEvery;
+  return `<button class="area on ${ch < 5 ? 'dim' : ''}" data-hunt="${L.ENDLESS}">
+    <span class="nm">${f.boss ? '👑 ' : ''}${f.name}</span><span class="pct" style="color:${winColor(ch)}">${pct(ch)}</span>
+    <span class="winbar"><i style="width:${ch}%;background:${winColor(ch)}"></i></span>
+    <span class="drops">${chip(`${COIN}${goldRange(w, f)}`)}${starChip(Math.round(f.stars[0] * (1 + L.optValue(w, 'star') / 100)))}${f.item ? rewardChips({ [f.item]: 1 }) : ''}
+      <span class="sep"></span>${chip(`${icon('atk', 12)}${fmt(f.power)}`)}${f.boss ? '' : chip(`👑 ${f.floor + left}층`)}</span></button>`;
 }
 
 const logHtml = () => (huntLog.length ? `<ul class="log">${huntLog.map((l) => `<li class="${l.cls}">${l.html}</li>`).join('')}</ul>` : '');
@@ -336,7 +394,8 @@ function setAuto(on) {
 function autoTick() {
   if (tab !== 'hunt' || document.hidden || busy || !$('modal').hidden || Date.now() < huntReadyAt) return;
   if (!L.selected(S) || L.autoLeft(B, S, today()) <= 0) return setAuto(false);
-  doHunt(arenaArea, true);
+  if (huntMode === 'area' && !L.areaOpen(B, S, arenaArea)) return; // 잠긴 던전을 보는 동안은 쉼
+  doHunt(huntMode === 'endless' ? L.ENDLESS : arenaArea, true);
   if (L.autoLeft(B, S, today()) <= 0) setAuto(false);
 }
 
@@ -393,13 +452,14 @@ function setupAreaScroll() {
 function renderArena() {
   const el = $('arena');
   const w = L.selected(S);
-  if (!el || !w || Date.now() < huntReadyAt || el.dataset.area === arenaArea && !el.dataset.fought) return;
+  if (!el || !w || Date.now() < huntReadyAt || el.dataset.key === fightKey(fightDef()) && !el.dataset.fought) return;
   el.outerHTML = arenaHtml(w);
 }
 
 /** 얻은 것들을 아이콘 칩으로. */
 function lootChips(r) {
   const out = [coinChip(r.gold), starChip(r.stars)];
+  if (r.item) out.push(chip(`${itemSvg(r.item, 16)}×1`));
   if (r.material) out.push(chip(`${materialSvg(L.materialDef(B, r.material.id), 16)}×${r.material.amount}`));
   if (r.weapon) {
     const d = L.weaponDef(B, r.weapon.type);
@@ -465,6 +525,25 @@ function craftHtml() {
   return `<div class="chips" style="margin-bottom:10px">${have}</div><div class="list">${rows}</div>`;
 }
 
+/** 임무 탭: 일일 임무 + 환생. */
+function questHtml() {
+  const rows = L.dailyList(B, S).map((m) => `<div class="row ${m.claimed ? 'dim' : ''}">
+    <div class="info"><div class="t">${m.name} <small>${m.have}/${m.goal}</small></div>
+      <div class="winbar"><i style="width:${(m.have / m.goal) * 100}%;background:var(${m.done ? '--ok' : '--accent'})"></i></div></div>
+    <span class="chips">${rewardChips(m.reward)}</span>
+    <button class="buy" data-claim="${m.id}" ${m.done && !m.claimed ? '' : 'disabled'}>${m.claimed ? '✓' : '받기'}</button></div>`).join('');
+  const rb = B.rebirth;
+  const d = L.weaponDef(B, rb.weapon);
+  const can = L.canRebirth(B, S);
+  const now = L.rebirthMult(B, S);
+  const next = L.rebirthMult(B, { rebirths: S.rebirths + 1 });
+  const step = (a, b) => (S.rebirths ? `×${a} → ×${b}` : `×${b}`);
+  return `<div class="list">${rows}</div>
+    <div class="rebirth ${can ? 'can' : ''}"><div class="t">✨ 환생 ${S.rebirths}</div>
+      <div class="chips center">${chip(`${icon('atk', 12)}${step(now.atk, next.atk)}`, 'big')}${chip(`${COIN}${step(now.gold, next.gold)}`, 'big')}</div>
+      <button class="primary" data-rebirth ${can ? '' : 'disabled'}><span>환생</span><span class="chips">${chip(`${weaponSvg(d, rb.level, 20)}+${rb.level} ${d.name}`)}</span></button></div>`;
+}
+
 function codexHtml() {
   const pts = L.codexPoints(B, S);
   const rows = B.weapons.map((d) => {
@@ -486,10 +565,12 @@ function statsHtml() {
   return `<div class="statgrid">${cell('+' + st.bestLevel, '최고 강화')}${cell(fmt(st.attempts), '강화')}
     ${cell(pct(rate), '성공률')}${cell(fmt(st.destroyed), '파괴')}
     ${cell(fmt(st.sold), '판매')}${cell(fmt(st.goldEarned), '번 골드')}
-    ${cell(fmt(st.hunts), '사냥')}${cell(fmt(st.drops), '드랍')}${cell(fmt(st.crafted), '조합')}</div>`;
+    ${cell(fmt(st.hunts), '사냥')}${cell(fmt(st.drops), '드랍')}${cell(fmt(st.crafted), '조합')}
+    ${cell(`${S.tower.best}층`, '무한 던전')}${cell(S.rebirths, '환생')}</div>`;
 }
 
 function render() {
+  daily();
   renderTop();
   renderAnvil();
   renderPanel();
@@ -510,6 +591,7 @@ function resultHtml(r) {
 function doEnchant() {
   const w = L.selected(S);
   if (!w || busy) return;
+  daily();
   const { state, result } = L.enchant(B, S, w.id, enchantOpts(), Math.random);
   if (!result.ok) { toast(result.reason); return; }
   busy = true;
@@ -577,26 +659,111 @@ function onToggle(key) {
 
 /** 사냥 한 번. 던전 목록은 그대로 두고 전투 화면과 기록만 바꿉니다. */
 function doHunt(areaId, auto = false) {
+  daily();
+  const area = areaId === L.ENDLESS ? L.towerFloor(B, S.tower.best + 1) : B.hunt.areas.find((a) => a.id === areaId);
   const { state, result } = auto ? L.autoHunt(B, S, areaId, today(), Math.random) : L.hunt(B, S, areaId, Math.random);
   if (!result.ok) return toast(result.reason);
   S = state;
-  arenaArea = areaId;
+  if (areaId !== L.ENDLESS) arenaArea = areaId;
   huntReadyAt = Date.now() + B.hunt.cooldownMs;
   logHunt(result);
   save();
   renderTop();
   renderAnvil();
-  $('arena').outerHTML = arenaHtml(L.selected(S));
+  $('arena').outerHTML = arenaHtml(L.selected(S), area);
   $('arena').dataset.fought = '1';
   $('huntLog').innerHTML = logHtml();
+  if (areaId === L.ENDLESS) {
+    $('floorCard').innerHTML = floorHtml();
+    document.querySelector('[data-mode="endless"]').textContent = `무한 던전 ${S.tower.best}층`;
+  } else updateLocked(areaId, result.opened);
   renderAuto();
+  renderDot();
   playBattle(result);
   // AUTO 는 계속 울리면 시끄러우므로 무기가 나왔을 때만 소리
   if (result.weapon) SFX.success(); else if (!auto) (result.win ? SFX.coin : SFX.keep)();
   setTimeout(() => { if (tab === 'hunt') renderArena(); }, B.hunt.cooldownMs + 20);
 }
 
+/** 이긴 횟수가 늘면 바로 다음 던전 카드의 자물쇠를 고칩니다. 열렸으면 목록을 다시 그립니다. */
+function updateLocked(areaId, opened) {
+  if (opened) {
+    toast(`🔓 ${B.hunt.areas.find((a) => a.id === opened).name}`);
+    setTimeout(() => { if (tab === 'hunt' && !busy) renderPanel(); }, B.hunt.cooldownMs - 150);
+    return;
+  }
+  const next = B.hunt.areas[B.hunt.areas.findIndex((a) => a.id === areaId) + 1];
+  const card = next && document.querySelector(`.area.locked[data-hunt="${next.id}"]`);
+  if (!card) return;
+  const have = S.wins[areaId] || 0;
+  card.querySelector('.pct').textContent = `${have}/${B.hunt.unlock.wins}`;
+  card.querySelector('.winbar i').style.width = `${(have / B.hunt.unlock.wins) * 100}%`;
+}
+
+/** 날짜가 바뀌었으면 오늘 임무를 새로 시작합니다. */
+function daily() { S = L.rollDaily(B, S, today()); }
+
+/** 옵션 다시 뽑기. 옵션이 2개 이상이면 먼저 물어봅니다. */
+async function doReroll() {
+  const w = L.selected(S);
+  if (!w || busy) return;
+  if (w.opts.length >= 2) {
+    busy = true;
+    const ok = await askConfirm({ art: weaponSvg(L.weaponDef(B, w.type), w.level, 72), html: `<span class="chips">${optChips(w)}</span><br>↓<br>🎲`, yes: '다시 뽑기' });
+    busy = false;
+    if (!ok) return;
+  }
+  const { state, result } = L.reroll(B, S, w.id, Math.random);
+  if (!result.ok) return toast(result.reason);
+  S = state;
+  SFX[result.opts.length >= 2 ? 'success' : 'coin']();
+  save();
+  render();
+}
+
+async function doRebirth() {
+  if (busy || !L.canRebirth(B, S)) return;
+  busy = true;
+  const next = { rebirths: S.rebirths + 1 };
+  const m = L.rebirthMult(B, next);
+  const ok = await askConfirm({
+    html: `<b>✨ 환생 ${next.rebirths}</b><br><span class="chips center">${chip(`${icon('atk', 12)}×${m.atk}`, 'big')}${chip(`${COIN}×${m.gold}`, 'big')}</span>
+      <span class="keep-lose"><b>초기화</b> 골드 · 별조각 · 무기 · 던전<br><b>유지</b> 도감 · 재료 · 부적 · 무한 던전</span>`,
+    yes: '환생',
+  });
+  busy = false;
+  if (!ok) return;
+  const { state, result } = L.rebirth(B, S);
+  if (!result.ok) return toast(result.reason);
+  setAuto(false);
+  S = state;
+  arenaArea = L.lastClearArea(B, S);
+  huntLog.length = 0;
+  $('result').textContent = '';
+  SFX.success();
+  save();
+  render();
+  sparks(30);
+}
+
 function onPanelClick(e) {
+  const mode = e.target.closest('[data-mode]');
+  if (mode) {
+    if (huntMode !== mode.dataset.mode) { huntMode = mode.dataset.mode; renderPanel(); }
+    return;
+  }
+  const claim = e.target.closest('[data-claim]');
+  if (claim) {
+    if (busy) return;
+    const { state, result } = L.claimDaily(B, S, claim.dataset.claim);
+    if (!result.ok) return toast(result.reason);
+    S = state;
+    SFX.coin();
+    toast(rewardChips(result.reward));
+    save();
+    return render();
+  }
+  if (e.target.closest('[data-rebirth]')) return doRebirth();
   if (e.target.closest('[data-auto]')) return setAuto(!autoTimer);
   const lock = e.target.closest('[data-lock]');
   if (lock) return doLock(Number(lock.dataset.lock));
@@ -608,7 +775,7 @@ function onPanelClick(e) {
     save();
     render();
   } else if (t.dataset.buy) {
-    const { state, result } = L.buyWeapon(B, S, t.dataset.buy);
+    const { state, result } = L.buyWeapon(B, S, t.dataset.buy, Math.random);
     if (!result.ok) return toast(result.reason);
     S = state;
     SFX.coin();
@@ -619,7 +786,7 @@ function onPanelClick(e) {
     if (Date.now() < huntReadyAt) return;
     doHunt(t.dataset.hunt);
   } else if (t.dataset.craft) {
-    const { state, result } = L.craft(B, S, t.dataset.craft);
+    const { state, result } = L.craft(B, S, t.dataset.craft, Math.random);
     if (!result.ok) return toast(result.reason);
     S = state;
     SFX.success();
@@ -631,9 +798,8 @@ function onPanelClick(e) {
 
 /** 사냥 기록 (최근 5개, 아이콘 줄). */
 function logHunt(r) {
-  const area = B.hunt.areas.find((a) => a.id === r.area).name;
   const cls = !r.win ? '' : r.weapon ? 'rare' : r.material ? 'win rare' : 'win';
-  huntLog.unshift({ cls, html: `${area} ${r.win ? lootChips(r) : chip('패배')}` });
+  huntLog.unshift({ cls, html: `${r.name} ${r.win ? lootChips(r) : chip('패배')}` });
   huntLog.length = Math.min(huntLog.length, 5);
 }
 
@@ -648,6 +814,7 @@ async function boot() {
   $('enchantBtn').addEventListener('click', doEnchant);
   $('sellBtn').addEventListener('click', doSell);
   $('lockBtn').addEventListener('click', () => { const w = L.selected(S); if (w) doLock(w.id); });
+  $('opts').addEventListener('click', (e) => { if (e.target.closest('#rerollBtn')) doReroll(); });
   $('tShield').addEventListener('click', () => onToggle('protect'));
   $('tWard').addEventListener('click', () => onToggle('ward'));
   $('tLuck').addEventListener('click', () => onToggle('luck'));
@@ -663,7 +830,7 @@ async function boot() {
     if (!(await askConfirm({ html: '↺ 처음부터', yes: '초기화' }))) return;
     huntLog.length = 0;
     setAuto(false);
-    S = { ...L.newState(B), auto: S.auto }; // 오늘 쓴 AUTO 시간은 초기화해도 그대로
+    S = { ...L.newState(B), auto: S.auto, daily: { ...S.daily, base: {} } }; // 오늘 쓴 AUTO 시간과 받은 임무는 초기화해도 그대로
     arenaArea = L.lastClearArea(B, S);
     save();
     $('result').textContent = '';

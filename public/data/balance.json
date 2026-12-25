@@ -7,15 +7,15 @@
   "maxLevel": 20,
   "rackSize": 8,
   "atkPerLevel": 0.3,
-  "sellGrowth": 1.45,
+  "sellGrowth": 1.25,
   "destroyRefundStarsPerLevel": 1,
   "pity": { "perFail": 2, "max": 20, "_note": "같은 무기가 연속 실패할 때마다 성공 확률 +perFail%, 최대 +max%. 성공하면 초기화." },
   "shield": { "costRatio": 0.5, "_note": "별빛 보호막: 켜 두면 파괴가 단계 하락으로 바뀝니다. 파괴 가능 단계(+10 이상)에서만 추가 비용 = 무기 상점가 × costRatio 골드." },
   "codex": {
     "milestones": [5, 10, 15, 20],
-    "sellBonusPerPoint": 0.03,
+    "sellBonusPerPoint": 0.01,
     "successBonusPerPoint": 0.25,
-    "_note": "무기 종류마다 +5/+10/+15/+20 에 처음 도달하면 도감 점수 1점. 점수 1점당 판매가 +3%, 성공 확률 +0.25%."
+    "_note": "무기 종류마다 +5/+10/+15/+20 에 처음 도달하면 도감 점수 1점. 점수 1점당 판매가 +1%, 성공 확률 +0.25%."
   },
   "levels": [
     { "success": 95, "failDown": 0,  "failDestroy": 0,  "goldMult": 1,   "stars": 1 },
@@ -58,27 +58,57 @@
     "cooldownMs": 1200,
     "auto": { "dailyMinutes": 60, "_note": "AUTO 사냥 하루 한도(분). 자동 사냥 1번에 cooldownMs 만큼 줄고, 기기 날짜가 바뀌면 다시 찹니다." },
     "winScale": 60,
-    "minChance": 5,
+    "winCurve": 1.5,
+    "minChance": 0,
     "maxChance": 95,
-    "_note": "이길 확률 = 공격력 / 지역 힘 × winScale (%), minChance~maxChance 사이로 자릅니다.",
+    "_note": "이길 확률 = (공격력 / 지역 힘) ^ winCurve × winScale (%), minChance~maxChance 사이로 자릅니다.",
+    "unlock": { "wins": 10, "migrateChance": 30, "_note": "앞 던전을 wins 번 이기면 다음 던전이 열립니다. 잠금이 없던 옛 기록은 가진 무기로 migrateChance% 이상 이기는 던전까지 열어 줍니다." },
     "drops": {
       "materialChance": 20,
       "materialAmount": [1, 2],
-      "weaponChance": 2,
+      "weaponChance": 1,
       "weaponBonusChance": 30,
       "weaponBonusMax": 3,
       "_note": "이겼을 때만 굴립니다. 재료 materialChance%, 무기 weaponChance% (따로 굴림). 무기는 weaponBonusChance% 확률로 +1~+weaponBonusMax 로 나옵니다. 보관대가 가득 차면 판매가만큼 골드로 받습니다."
     },
     "areas": [
-      { "id": "meadow", "name": "솜털 들판", "power": 5,    "gold": [5, 12],      "stars": [1, 2],  "materials": ["scrap"],              "weapons": ["twig", "iron"] },
+      { "id": "meadow", "name": "솜털 들판", "power": 4,    "gold": [5, 12],      "stars": [1, 2],  "materials": ["scrap"],              "weapons": ["twig", "iron"] },
       { "id": "fog",    "name": "안개 숲",   "power": 30,   "gold": [25, 50],     "stars": [2, 3],  "materials": ["scrap", "moondust"],  "weapons": ["iron", "moon"] },
-      { "id": "cave",   "name": "수정 동굴", "power": 150,  "gold": [120, 240],   "stars": [3, 5],  "materials": ["moondust", "shard"],  "weapons": ["moon", "crystal"] },
-      { "id": "nest",   "name": "잿빛 둥지", "power": 800,  "gold": [700, 1400],  "stars": [5, 8],  "materials": ["shard", "cinder"],    "weapons": ["crystal", "ember"] },
-      { "id": "tower",  "name": "별의 탑",   "power": 4000, "gold": [4000, 8000], "stars": [8, 12], "materials": ["cinder", "cometbit"], "weapons": ["ember", "comet"] },
-      { "id": "canyon", "name": "유성 협곡",   "power": 28000,   "gold": [28000, 56000],     "stars": [12, 18], "materials": ["cometbit", "meteorite"],  "weapons": ["meteor", "aurora"] },
-      { "id": "nebula", "name": "성운 회랑",   "power": 196000,  "gold": [200000, 400000],   "stars": [18, 27], "materials": ["meteorite", "nebulasilk"], "weapons": ["scythe", "eclipse"] },
-      { "id": "core",   "name": "창세의 별핵", "power": 1372000, "gold": [1400000, 2800000], "stars": [27, 40], "materials": ["nebulasilk", "novacore"],  "weapons": ["nova", "genesis"] }
+      { "id": "cave",   "name": "수정 동굴", "power": 150,  "gold": [150, 290],   "stars": [3, 5],  "materials": ["moondust", "shard"],  "weapons": ["moon", "crystal"] },
+      { "id": "nest",   "name": "잿빛 둥지", "power": 800,  "gold": [1400, 2800],  "stars": [5, 8],  "materials": ["shard", "cinder"],    "weapons": ["crystal", "ember"] },
+      { "id": "tower",  "name": "별의 탑",   "power": 4000, "gold": [12000, 24000], "stars": [8, 12], "materials": ["cinder", "cometbit"], "weapons": ["ember", "comet"] },
+      { "id": "canyon", "name": "유성 협곡",   "power": 28000,   "gold": [125000, 250000],     "stars": [12, 18], "materials": ["cometbit", "meteorite"],  "weapons": ["comet", "meteor"] },
+      { "id": "nebula", "name": "성운 회랑",   "power": 196000,  "gold": [1200000, 2400000],   "stars": [18, 27], "materials": ["meteorite", "nebulasilk"], "weapons": ["aurora", "scythe"] },
+      { "id": "core",   "name": "창세의 별핵", "power": 1372000, "gold": [7000000, 14000000], "stars": [27, 40], "materials": ["nebulasilk", "novacore"],  "weapons": ["eclipse", "nova"] }
     ]
+  },
+  "tower": {
+    "basePower": 4, "growth": 1.15, "goldPerPower": 8, "stars": 3,
+    "bossEvery": 10, "bossPower": 1.5, "bossReward": 5, "bossItems": ["ward", "luck"],
+    "_note": "무한 던전. 층 힘 = basePower × growth^(층-1), 골드 = 층 힘 × goldPerPower. bossEvery 층마다 보스: 힘 × bossPower, 보상 × bossReward, bossItems 를 번갈아 1개. 층마다 보상은 한 번뿐."
+  },
+  "rebirth": { "weapon": "genesis", "level": 7, "atkBonus": 0.5, "goldBonus": 0.5, "_note": "weapon 을 +level 이상 갖고 있으면 환생. 1번마다 공격력 +atkBonus, 사냥 골드 +goldBonus (더하기)." },
+  "options": {
+    "weights": [50, 35, 12, 3],
+    "reroll": { "stars": 60, "priceRatio": 0.05, "weights": [0, 70, 24, 6] },
+    "kinds": [
+      { "id": "atk",  "name": "공격력", "range": [5, 15] },
+      { "id": "crit", "name": "치명타", "range": [5, 15] },
+      { "id": "gold", "name": "골드",   "range": [10, 30] },
+      { "id": "star", "name": "별조각", "range": [10, 30] },
+      { "id": "drop", "name": "드랍",   "range": [10, 30] },
+      { "id": "luck", "name": "강화",   "range": [1, 3] }
+    ],
+    "_note": "무기 옵션(%). weights = 0·1·2·3개가 붙을 비중. 치명타 = 그 확률로 공격력 2배로 싸움. reroll = 다시 뽑기: 별조각 stars + 무기 상점가 × priceRatio 골드, 적어도 1개."
+  },
+  "daily": {
+    "missions": [
+      { "id": "enchant", "name": "강화",      "stat": "attempts", "goal": 20,  "reward": { "luck": 1 } },
+      { "id": "win",     "name": "사냥 승리", "stat": "wins",     "goal": 100, "reward": { "ward": 1 } },
+      { "id": "tower",   "name": "무한 던전", "stat": "tower",    "goal": 10,  "reward": { "stars": 60 } }
+    ],
+    "all": { "id": "all", "name": "모두 완료", "reward": { "luck": 1, "ward": 1 } },
+    "_note": "일일 임무. 기기 날짜가 바뀌면 새로 시작. stat = 늘어난 만큼 셀 기록."
   },
   "materials": [
     { "id": "scrap",    "name": "낡은 쇳조각", "color": "#9aa3ad" },
@@ -97,16 +127,16 @@
   "recipes": [
     { "id": "r-luck",    "makes": { "item": "luck" },      "gold": 100,    "materials": { "scrap": 4, "moondust": 2 } },
     { "id": "r-ward",    "makes": { "item": "ward" },      "gold": 300,    "materials": { "moondust": 3, "shard": 2 } },
-    { "id": "r-iron",    "makes": { "weapon": "iron" },    "gold": 120,    "materials": { "scrap": 6 } },
-    { "id": "r-moon",    "makes": { "weapon": "moon" },    "gold": 800,    "materials": { "scrap": 6, "moondust": 6 } },
-    { "id": "r-crystal", "makes": { "weapon": "crystal" }, "gold": 5000,   "materials": { "moondust": 8, "shard": 6 } },
-    { "id": "r-ember",   "makes": { "weapon": "ember" },   "gold": 30000,  "materials": { "shard": 8, "cinder": 6 } },
-    { "id": "r-comet",   "makes": { "weapon": "comet" },   "gold": 200000, "materials": { "cinder": 8, "cometbit": 6 } },
-    { "id": "r-meteor",  "makes": { "weapon": "meteor" },  "gold": 800000,    "materials": { "cometbit": 8, "meteorite": 6 } },
-    { "id": "r-aurora",  "makes": { "weapon": "aurora" },  "gold": 3200000,   "materials": { "cometbit": 6, "meteorite": 10 } },
-    { "id": "r-scythe",  "makes": { "weapon": "scythe" },  "gold": 12500000,  "materials": { "meteorite": 8, "nebulasilk": 6 } },
-    { "id": "r-eclipse", "makes": { "weapon": "eclipse" }, "gold": 50000000,  "materials": { "meteorite": 6, "nebulasilk": 10 } },
-    { "id": "r-nova",    "makes": { "weapon": "nova" },    "gold": 200000000, "materials": { "nebulasilk": 8, "novacore": 6 } },
-    { "id": "r-genesis", "makes": { "weapon": "genesis" }, "gold": 800000000, "materials": { "nebulasilk": 6, "novacore": 10 } }
+    { "id": "r-iron",    "makes": { "weapon": "iron" },    "gold": 240,    "materials": { "scrap": 6 } },
+    { "id": "r-moon",    "makes": { "weapon": "moon" },    "gold": 1500,    "materials": { "scrap": 6, "moondust": 6 } },
+    { "id": "r-crystal", "makes": { "weapon": "crystal" }, "gold": 9000,   "materials": { "moondust": 8, "shard": 6 } },
+    { "id": "r-ember",   "makes": { "weapon": "ember" },   "gold": 54000,  "materials": { "shard": 8, "cinder": 6 } },
+    { "id": "r-comet",   "makes": { "weapon": "comet" },   "gold": 360000, "materials": { "cinder": 8, "cometbit": 6 } },
+    { "id": "r-meteor",  "makes": { "weapon": "meteor" },  "gold": 1440000,    "materials": { "cometbit": 8, "meteorite": 6 } },
+    { "id": "r-aurora",  "makes": { "weapon": "aurora" },  "gold": 5760000,   "materials": { "cometbit": 6, "meteorite": 10 } },
+    { "id": "r-scythe",  "makes": { "weapon": "scythe" },  "gold": 22800000,  "materials": { "meteorite": 8, "nebulasilk": 6 } },
+    { "id": "r-eclipse", "makes": { "weapon": "eclipse" }, "gold": 90000000,  "materials": { "meteorite": 6, "nebulasilk": 10 } },
+    { "id": "r-nova",    "makes": { "weapon": "nova" },    "gold": 360000000, "materials": { "nebulasilk": 8, "novacore": 6 } },
+    { "id": "r-genesis", "makes": { "weapon": "genesis" }, "gold": 1440000000, "materials": { "nebulasilk": 6, "novacore": 10 } }
   ]
 }

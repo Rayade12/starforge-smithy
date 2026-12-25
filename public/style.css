@@ -287,3 +287,25 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pips { display: flex; gap: 4px; margin-bottom: 8px; } .pips i { flex: 1; height: 6px; border-radius: 3px; background: #0004; box-shadow: inset 0 0 0 1px var(--line); } .pips i.on { background: var(--gold); box-shadow: none; }
 .area.dim { opacity: .5; }
 .float .chip { background: #000b; color: #fff; font-size: 13px; }
+
+/* 무기 옵션 */
+.chip.opt { background: #8b6cff33; color: #d9ccff; }
+.chip.opt.none { background: #0003; color: var(--muted); }
+.reroll { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: #0002; font-size: 12px; font-variant-numeric: tabular-nums; min-height: 30px; }
+.reroll:disabled { opacity: .4; }
+/* 던전 | 무한 던전 */
+.modes { display: flex; gap: 6px; margin-bottom: 8px; }
+.modes button { flex: 1; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: #0002; font-size: 13px; font-weight: 700; }
+.modes button.on { border-color: var(--gold); color: var(--gold); background: #ffd76a14; }
+.area.locked .nm, .area.locked .pct { color: var(--muted); }
+/* 임무 · 환생 */
+.tabs button { position: relative; padding-left: 0; padding-right: 0; min-width: 0; }
+.tabs button.dot::after { content: ''; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--boom); }
+.row .t small { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.row .winbar { margin-top: 5px; }
+.rebirth { margin-top: 12px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: #0002; text-align: center; }
+.rebirth .t { font-weight: 800; }
+.rebirth .primary { width: 100%; margin-top: 10px; padding: 10px; font-size: 16px; }
+.rebirth.can { border-color: var(--gold); box-shadow: 0 0 14px #ffd76a44; }
+.keep-lose { display: block; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.keep-lose b { color: var(--text); margin-right: 4px; }

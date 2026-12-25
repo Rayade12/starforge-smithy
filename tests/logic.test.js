@@ -131,8 +131,10 @@ test('상점: 보관대가 가득 차면 살 수 없다', () => {
   assert.equal(L.buyWeapon(B, s, 'twig').result.ok, false);
 });
 
+const allOpen = () => Object.fromEntries(B.hunt.areas.map((a) => [a.id, B.hunt.unlock.wins]));
+
 test('사냥: 이기면 보상, 지면 아무것도 잃지 않는다', () => {
-  const s = withWeapon(0, { gold: 0, stars: 0 });
+  const s = withWeapon(0, { gold: 0, stars: 0, wins: allOpen() });
   const win = L.hunt(B, s, 'meadow', fixed(0));
   assert.equal(win.result.win, true);
   assert.equal(win.state.gold, B.hunt.areas[0].gold[0]);
@@ -271,7 +273,7 @@ test('수치표: 사냥터의 재료·무기와 조합법이 모두 정의돼 �
 });
 
 test('마지막으로 이긴 사냥터를 기억하고, 지면 바뀌지 않는다', () => {
-  const s = L.newState(B);
+  const s = { ...L.newState(B), wins: allOpen() };
   assert.equal(L.lastClearArea(B, s), B.hunt.areas[0].id);
   const win = L.hunt(B, s, 'fog', () => 0).state;
   assert.equal(L.lastClearArea(B, win), 'fog');
@@ -315,4 +317,138 @@ test('판매 잠금: 잠긴 무기는 안 팔리고, 저장과 강화 뒤에도 
   assert.equal(L.sell(B, locked, id).result.ok, false);
   assert.equal(locked.weapons.length, 1);
   assert.equal(L.sell(B, L.toggleLock(locked, id), id).result.ok, true);
+});
+
+// ---------- 던전 잠금 · 무한 던전 · 환생 · 임무 · 옵션 ----------
+test('던전: 앞 던전을 정해진 횟수 이겨야 다음이 열린다', () => {
+  let s = L.newState(B);
+  const [first, second] = B.hunt.areas;
+  assert.equal(L.hunt(B, s, second.id, fixed(0)).result.ok, false);
+  for (let i = 1; i <= B.hunt.unlock.wins; i++) {
+    const r = L.hunt(B, s, first.id, fixed(0), { sellWeapons: true });
+    assert.equal(r.result.opened, i === B.hunt.unlock.wins ? second.id : null);
+    s = r.state;
+  }
+  assert.equal(L.areaOpen(B, s, second.id), true);
+  assert.equal(L.areaOpen(B, s, B.hunt.areas[2].id), false);
+  assert.equal(L.hunt(B, s, second.id, fixed(0)).result.ok, true);
+});
+
+test('첫 무기로는 마지막 던전을 사실상 이길 수 없다', () => {
+  const s = L.newState(B);
+  assert.ok(L.huntChance(B, s.weapons[0], B.hunt.areas.at(-1), s) < 0.001);
+});
+
+test('잠금이 없던 옛 기록: 무기로 이길 만한 던전까지 열리고, 골드와 무기는 그대로', () => {
+  const old = withWeapon(10, { gold: 12345, lastClear: 'core' });
+  old.weapons[0].type = 'comet';
+  for (const k of ['wins', 'tower', 'rebirths']) delete old[k];
+  delete old.weapons[0].opts;
+  const s = L.loadState(B, JSON.stringify(old));
+  assert.equal(s.gold, 12345);
+  assert.deepEqual([s.weapons[0].type, s.weapons[0].level, s.weapons[0].opts], ['comet', 10, []]);
+  B.hunt.areas.forEach((a, i) => {
+    if (i && L.huntChance(B, s.weapons[0], a, s) >= B.hunt.unlock.migrateChance) assert.ok(L.areaOpen(B, s, a.id), a.id);
+  });
+  assert.equal(L.areaOpen(B, s, 'core'), false);
+  assert.equal(L.areaOpen(B, s, L.lastClearArea(B, s)), true, '잠긴 던전으로 시작하지 않는다');
+  assert.deepEqual(L.loadState(B, JSON.stringify(s)).wins, s.wins, '한 번만 옮긴다');
+});
+
+test('강화해서 되팔기: 재료비를 빼면 돈이 불지 않는다 (도감이 비었을 때)', () => {
+  // 실패가 한 번도 없다고 쳐도 드는 비용보다, 확률로 나눈 최소 기대 비용과 비교한다
+  const s = L.newState(B);
+  s.codex = {};
+  const d = B.weapons[5];
+  let spent = d.price;
+  for (let lv = 0; lv < B.maxLevel; lv++) {
+    spent += L.enchantCost(B, s, { type: d.id, level: lv, fails: 0 }, true).gold / Math.min(1, (B.levels[lv].success + B.pity.max) / 100);
+    const price = L.sellPrice(B, s, { type: d.id, level: lv + 1 });
+    assert.ok(price < spent, `+${lv + 1}: ${price} < ${spent}`);
+  }
+});
+
+test('무한 던전: 이기면 한 층 오르고 지면 그대로, 보스 층은 도우미를 준다', () => {
+  const s = withWeapon(20, { gold: 0 });
+  s.tower.best = B.tower.bossEvery - 1;
+  const lose = L.hunt(B, s, L.ENDLESS, fixed(0.999)).state;
+  assert.equal(lose.tower.best, B.tower.bossEvery - 1);
+  const { state, result } = L.hunt(B, s, L.ENDLESS, fixed(0));
+  assert.equal(state.tower.best, B.tower.bossEvery);
+  assert.equal(result.item, B.tower.bossItems[0]);
+  assert.equal(state.items[result.item], 1);
+  assert.equal(state.gold, L.towerFloor(B, B.tower.bossEvery).gold[0]);
+  assert.equal(state.lastClear, undefined, '던전 기록은 그대로');
+  for (let f = 1; f < 200; f++) if (f % 10 && (f + 1) % 10) assert.ok(L.towerFloor(B, f + 1).power > L.towerFloor(B, f).power);
+});
+
+test('환생: 조건이 되어야 하고, 도감·무한 던전은 남고 공격력과 골드가 오른다', () => {
+  const s = withWeapon(B.rebirth.level - 1);
+  s.weapons[0].type = B.rebirth.weapon;
+  assert.equal(L.rebirth(B, s).result.ok, false);
+  s.weapons[0].level = B.rebirth.level;
+  s.tower.best = 33;
+  s.codex = { comet: 15 };
+  s.wins = allOpen();
+  const { state } = L.rebirth(B, s);
+  assert.equal(state.rebirths, 1);
+  assert.equal(state.gold, B.start.gold);
+  assert.deepEqual(state.weapons.map((w) => w.type), B.start.weapons);
+  assert.equal(state.tower.best, 33);
+  assert.equal(state.codex.comet, 15);
+  assert.equal(L.areaOpen(B, state, B.hunt.areas[1].id), false);
+  const w = { type: 'comet', level: 0 };
+  assert.equal(L.attack(B, w, state), Math.round(L.attack(B, w) * (1 + B.rebirth.atkBonus)));
+});
+
+test('일일 임무: 오늘 한 만큼 세고, 한 번만 받고, 다음 날 새로 시작한다', () => {
+  let s = L.rollDaily(B, withWeapon(0, { stars: 0 }), 'd1');
+  s.stats.attempts = 5; // 도중에 늘어난 기록
+  const m = B.daily.missions[0];
+  assert.equal(L.dailyList(B, s)[0].have, 5);
+  assert.equal(L.claimDaily(B, s, m.id).result.ok, false);
+  for (const x of B.daily.missions) s.stats[x.stat] = x.goal;
+  assert.equal(L.claimDaily(B, s, B.daily.all.id).result.ok, false, '나머지를 받아야 모두 완료');
+  for (const x of B.daily.missions) s = L.claimDaily(B, s, x.id).state;
+  assert.equal(L.claimDaily(B, s, m.id).result.ok, false, '두 번 받을 수 없다');
+  s = L.claimDaily(B, s, B.daily.all.id).state;
+  assert.equal(s.items.luck, 2);
+  assert.equal(L.rollDaily(B, s, 'd1'), s);
+  s = L.rollDaily(B, s, 'd2');
+  assert.ok(L.dailyList(B, s).every((x) => x.have === 0 && !x.claimed));
+});
+
+test('무기 옵션: 겹치지 않고 범위 안, 효과가 적용된다', () => {
+  let seed = 1;
+  const rng = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 500; i++) {
+    const opts = L.rollOptions(B, rng);
+    assert.equal(new Set(opts.map((o) => o.id)).size, opts.length);
+    for (const o of opts) {
+      const [lo, hi] = B.options.kinds.find((k) => k.id === o.id).range;
+      assert.ok(o.v >= lo && o.v <= hi);
+    }
+  }
+  const s = withWeapon(0, { gold: 0 });
+  const w = s.weapons[0];
+  const area = B.hunt.areas[0];
+  const base = [L.attack(B, { ...w, type: 'genesis' }), L.huntChance(B, w, area, s), L.chances(B, s, w).success];
+  w.opts = [{ id: 'atk', v: 10 }];
+  assert.equal(L.attack(B, { ...w, type: 'genesis' }), Math.round(base[0] * 1.1));
+  w.opts = [{ id: 'crit', v: 10 }];
+  assert.ok(L.huntChance(B, w, area, s) > base[1]);
+  w.opts = [{ id: 'gold', v: 100 }];
+  assert.equal(L.hunt(B, s, area.id, fixed(0), { sellWeapons: true }).result.gold, area.gold[0] * 2);
+  w.opts = [{ id: 'luck', v: 3 }];
+  assert.equal(L.chances(B, s, w).success, base[2] + 3);
+});
+
+test('옵션 다시 뽑기: 비용을 내고 적어도 1개, 돈이 없으면 못 한다', () => {
+  const s = withWeapon(3);
+  const cost = L.rerollCost(B, s.weapons[0]);
+  const { state } = L.reroll(B, s, s.weapons[0].id, fixed(0));
+  assert.equal(state.weapons[0].opts.length, 1);
+  assert.equal(state.gold, s.gold - cost.gold);
+  assert.equal(state.stars, s.stars - cost.stars);
+  assert.equal(L.reroll(B, { ...s, stars: 0 }, s.weapons[0].id, fixed(0)).result.ok, false);
 });
