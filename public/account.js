@@ -12,6 +12,7 @@ const COLLECTION = 'starforge';
 const OWNER_KEY = 'starforge-owner'; // 이 브라우저의 저장이 어느 아이디(uid) 것인지
 const BACKUP_KEY = 'starforge-save-backup'; // 로그인 때 아이디 기록으로 바뀌기 전의 이 브라우저 기록
 const PUSH_DELAY = 2000;
+const PUSH_MAX_WAIT = 20000; // AUTO 사냥처럼 기록이 쉬지 않고 바뀌어도 이만큼마다는 보냄
 
 /** 허브에서 넘어온 구글 토큰. 모듈을 읽자마자 꺼내고 주소에서 지웁니다. */
 let hubToken = (() => {
@@ -26,6 +27,7 @@ let A, F, auth, db; // Firebase 인증 · 저장소
 let account = null; // { uid, name, picture }
 let pending = null;
 let timer = null;
+let pendingSince = 0;
 let status = 'ok'; // ok | sync | err
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -60,9 +62,10 @@ function adopt(user, server) {
 /** 바뀐 기록을 아이디로 보냅니다 (잠시 모아서). 로그인 안 했으면 아무 것도 안 합니다. */
 export function queueSave(state, now = false) {
   if (!account) return;
+  if (!pending) pendingSince = Date.now();
   pending = state;
   clearTimeout(timer);
-  timer = setTimeout(flush, now ? 0 : PUSH_DELAY);
+  timer = setTimeout(flush, now ? 0 : Math.max(0, Math.min(PUSH_DELAY, pendingSince + PUSH_MAX_WAIT - Date.now())));
 }
 
 async function flush() {
@@ -78,6 +81,7 @@ async function flush() {
   } catch (e) {
     console.warn('기록 저장 실패:', e.code || e.message);
     if (!pending) pending = save;
+    pendingSince = Date.now();
     setStatus('err');
     timer = setTimeout(flush, 15000);
   }

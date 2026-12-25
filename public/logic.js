@@ -230,11 +230,20 @@ export function ensureStarter(b, s) {
 
 // ---------- 판매·구입 ----------
 
-/** 무기를 팝니다. */
+/** 무기의 판매 잠금을 켜거나 끕니다. 잠긴 무기는 팔 수 없습니다 (강화는 그대로, 부서질 수도 있음). */
+export function toggleLock(s0, weaponId) {
+  const s = clone(s0);
+  const w = s.weapons.find((x) => x.id === weaponId);
+  if (w) w.locked = !w.locked;
+  return s;
+}
+
+/** 무기를 팝니다. 잠긴 무기는 팔리지 않습니다. */
 export function sell(b, s0, weaponId) {
   const s = clone(s0);
   const w = s.weapons.find((x) => x.id === weaponId);
   if (!w) return { state: s0, result: { ok: false, reason: '무기 없음' } };
+  if (w.locked) return { state: s0, result: { ok: false, reason: '🔒 판매 잠금' } };
   const price = sellPrice(b, s, w);
   s.gold += price;
   s.stats.sold += 1;
@@ -299,6 +308,21 @@ export function huntChance(b, w, area) {
   return Math.max(h.minChance, Math.min(h.maxChance, (attack(b, w) / area.power) * h.winScale));
 }
 
+/** 오늘 남은 AUTO 사냥 시간(ms). day = 기기 날짜 글자 ('2026-12-26'). 날짜가 다르면 가득 찬 것으로 봅니다. */
+export function autoLeft(b, s, day) {
+  const total = b.hunt.auto.dailyMinutes * 60000;
+  return s.auto?.day === day ? Math.max(0, total - s.auto.usedMs) : total;
+}
+
+/** AUTO 사냥 한 번. 남은 시간이 없으면 하지 않습니다. 무기는 골드로 받고, 사냥 간격만큼 시간을 씁니다. */
+export function autoHunt(b, s0, areaId, day, rng) {
+  const left = autoLeft(b, s0, day);
+  if (left <= 0) return { state: s0, result: { ok: false, reason: 'AUTO 00:00' } };
+  const r = hunt(b, s0, areaId, rng, { sellWeapons: true });
+  if (r.result.ok) r.state.auto = { day, usedMs: b.hunt.auto.dailyMinutes * 60000 - left + b.hunt.cooldownMs };
+  return r;
+}
+
 /** 마지막으로 이긴 사냥터의 id. 아직 없으면 첫 사냥터. */
 export function lastClearArea(b, s) {
   return (b.hunt.areas.find((a) => a.id === s.lastClear) || b.hunt.areas[0]).id;
@@ -308,9 +332,10 @@ export function lastClearArea(b, s) {
  * 사냥을 한 번 합니다. 이기면 골드와 별조각, 낮은 확률로 재료와 무기를 얻습니다. 져도 잃는 것은 없습니다.
  * result.material = { id, amount } | null
  * result.weapon = { type, level, kept: 보관대에 들어갔는지, gold: 자리가 없어 받은 골드 } | null
+ * opts.sellWeapons: 나온 무기를 보관대에 넣지 않고 바로 골드로 받습니다 (AUTO 사냥).
  * rng 를 부르는 순서: 승패 → 골드 → 별조각 → 재료 확률 → (재료 종류 → 개수) → 무기 확률 → (무기 종류 → 보너스 확률 → (보너스 단계))
  */
-export function hunt(b, s0, areaId, rng) {
+export function hunt(b, s0, areaId, rng, opts = {}) {
   const area = b.hunt.areas.find((a) => a.id === areaId);
   const w = selected(s0);
   if (!area || !w) return { state: s0, result: { ok: false, reason: '무기 선택' } };
@@ -340,7 +365,7 @@ export function hunt(b, s0, areaId, rng) {
     const type = pick(rng, area.weapons);
     const level = rng() * 100 < dr.weaponBonusChance ? 1 + Math.floor(rng() * dr.weaponBonusMax) : 0;
     s.stats.drops += 1;
-    if (s.weapons.length < b.rackSize) {
+    if (!opts.sellWeapons && s.weapons.length < b.rackSize) {
       addWeapon(s, type, level);
       result.weapon = { type, level, kept: true, gold: 0 };
     } else {

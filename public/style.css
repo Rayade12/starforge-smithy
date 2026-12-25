@@ -244,6 +244,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes hurt2 { 0%,100% { transform: translateX(0); filter: none } 30% { transform: translateX(8px); filter: brightness(2.2) } 60% { transform: translateX(-5px) } }
 
 /* 사냥터 카드 */
+/* 판매 잠금 (무기마다) */
+.lock { flex: none; width: 40px; height: 40px; padding: 0; font-size: 17px; border-radius: 10px; border: 1px solid var(--line); background: #0002; }
+.lock:not([hidden]) { display: grid; place-items: center; }
+.lock[aria-pressed="false"] { opacity: .5; }
+.lock[aria-pressed="true"] { border-color: var(--gold); background: #ffd76a1f; }
+.stage .lock { position: absolute; top: 0; right: 0; z-index: 2; }
+/* AUTO: 배경 막대 = 오늘 남은 시간 */
+.auto { width: 100%; margin-bottom: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); font-weight: 700; font-size: 14px;
+  font-variant-numeric: tabular-nums; background: linear-gradient(#ffd76a26, #ffd76a26) left / var(--left, 100%) 100% no-repeat, #0002; }
+.auto[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+.auto:disabled { opacity: .4; }
 /* 한 장만 보이고 위아래로 스크롤 */
 .area-pick { display: flex; gap: 6px; align-items: stretch; }
 .areas { position: relative; flex: 1; min-width: 0; display: grid; grid-auto-rows: 1fr; gap: 8px; overflow-y: auto;
@@ -257,7 +268,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .area { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; text-align: left; padding: 8px 10px;
   border-radius: 10px; border: 1px solid transparent; background: #0002; width: 100%; }
 .area.on { border-color: var(--gold); }
-.area:disabled { cursor: wait; }
 .area .nm { font-weight: 700; font-size: 14px; }
 .winbar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: #0004; overflow: hidden; }
 .winbar i { display: block; height: 100%; }

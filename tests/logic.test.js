@@ -278,3 +278,41 @@ test('마지막으로 이긴 사냥터를 기억하고, 지면 바뀌지 않는�
   const lose = L.hunt(B, win, 'tower', () => 0.99).state;
   assert.equal(L.lastClearArea(B, L.loadState(B, JSON.stringify(lose))), 'fog');
 });
+
+test('AUTO 사냥: 하루 한도만큼만 하고, 다음 날 다시 찬다', () => {
+  const total = B.hunt.auto.dailyMinutes * 60000;
+  let s = L.newState(B);
+  assert.equal(L.autoLeft(B, s, 'd1'), total);
+  s = L.autoHunt(B, s, 'meadow', 'd1', () => 0.99).state;
+  assert.equal(L.autoLeft(B, s, 'd1'), total - B.hunt.cooldownMs);
+  let n = 1;
+  for (;;) {
+    const r = L.autoHunt(B, s, 'meadow', 'd1', () => 0.99);
+    if (!r.result.ok) break;
+    s = r.state;
+    n++;
+  }
+  assert.equal(n, Math.ceil(total / B.hunt.cooldownMs));
+  assert.equal(L.autoLeft(B, L.loadState(B, JSON.stringify(s)), 'd1'), 0);
+  assert.equal(L.autoLeft(B, s, 'd2'), total);
+});
+
+test('AUTO 사냥에서 나온 무기는 보관대가 비어 있어도 골드로 받는다', () => {
+  const s = L.newState(B);
+  const { state, result } = L.autoHunt(B, s, 'meadow', 'd1', () => 0);
+  assert.equal(result.weapon.kept, false);
+  assert.equal(state.weapons.length, s.weapons.length);
+  assert.equal(state.gold, s.gold + result.gold + result.weapon.gold);
+});
+
+test('판매 잠금: 잠긴 무기는 안 팔리고, 저장과 강화 뒤에도 잠금이 남고, 풀면 팔린다', () => {
+  const s = L.newState(B);
+  s.gold = 1e6; s.stars = 1e3;
+  const id = s.weapons[0].id;
+  let locked = L.loadState(B, JSON.stringify(L.toggleLock(s, id)));
+  assert.equal(L.sell(B, locked, id).result.ok, false);
+  locked = L.enchant(B, locked, id, {}, () => 0).state;
+  assert.equal(L.sell(B, locked, id).result.ok, false);
+  assert.equal(locked.weapons.length, 1);
+  assert.equal(L.sell(B, L.toggleLock(locked, id), id).result.ok, true);
+});

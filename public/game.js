@@ -22,6 +22,8 @@ let busy = false;
 let huntReadyAt = 0;
 let arenaArea = null; // 전투 화면과 던전 목록에 띄울 사냥터
 let areaObserver = null; // 던전 목록 너비가 바뀌면 카드 높이를 다시 맞춤
+let autoTimer = null; // AUTO 사냥이 켜져 있으면 타이머
+let wakeLock = null; // AUTO 중 휴대폰 화면이 꺼지지 않게
 const huntLog = []; // 최근 사냥 결과 (화면용, 저장 안 함)
 let prefs = { muted: false, protect: false, ward: false, luck: false };
 
@@ -182,6 +184,7 @@ function renderAnvil() {
     $('cost').innerHTML = '';
     $('enchantLabel').textContent = '강화';
     btn.disabled = true;
+    $('lockBtn').hidden = true;
     sellBtn.innerHTML = `${icon('sell', 18)}판매`;
     sellBtn.disabled = true;
     return;
@@ -190,8 +193,12 @@ function renderAnvil() {
   $('weaponArt').innerHTML = weaponSvg(d, w.level, 120);
   $('wname').innerHTML = wName(w);
   $('wstats').innerHTML = tierChip(w.level) + atkChip(L.attack(B, w));
-  sellBtn.innerHTML = `${icon('sell', 18)}<b>${fmt(L.sellPrice(B, S, w))}</b>`;
-  sellBtn.disabled = busy;
+  sellBtn.innerHTML = `${w.locked ? '🔒' : icon('sell', 18)}<b>${fmt(L.sellPrice(B, S, w))}</b>`;
+  sellBtn.disabled = busy || !!w.locked;
+  const lock = $('lockBtn');
+  lock.hidden = false;
+  lock.textContent = w.locked ? '🔒' : '🔓';
+  lock.setAttribute('aria-pressed', String(!!w.locked));
 
   const opts = enchantOpts();
   const c = L.chances(B, S, w, opts);
@@ -225,7 +232,7 @@ function renderPanel() {
   const p = $('panel');
   const html = { rack: rackHtml, shop: shopHtml, hunt: huntHtml, craft: craftHtml, codex: codexHtml, stats: statsHtml }[tab];
   p.innerHTML = html();
-  if (tab === 'hunt') setupAreaScroll();
+  if (tab === 'hunt') { setupAreaScroll(); renderAuto(); }
 }
 
 function rackHtml() {
@@ -234,7 +241,8 @@ function rackHtml() {
     return `<div class="row pick ${w.id === S.selectedId ? 'sel' : ''}" data-pick="${w.id}">
       ${weaponSvg(d, w.level, 44)}
       <div class="info"><div class="t">${wName(w)}</div>
-      <div class="chips">${atkChip(L.attack(B, w))}${coinChip(L.sellPrice(B, S, w))}</div></div></div>`;
+      <div class="chips">${atkChip(L.attack(B, w))}${coinChip(L.sellPrice(B, S, w))}</div></div>
+      <button class="lock" data-lock="${w.id}" aria-pressed="${!!w.locked}" aria-label="판매 잠금" title="판매 잠금">${w.locked ? '🔒' : '🔓'}</button></div>`;
   }).join('');
   const pips = Array.from({ length: B.rackSize }, (_, i) => `<i class="${i < S.weapons.length ? 'on' : ''}"></i>`).join('');
   return `<div class="pips" title="${S.weapons.length}/${B.rackSize}">${pips}</div><div class="list">${rows}</div>`;
@@ -280,21 +288,69 @@ function winColor(ch) {
 function huntHtml() {
   const w = L.selected(S);
   if (!w) return '<div class="empty">—</div>';
-  const wait = Date.now() < huntReadyAt;
   const dr = B.hunt.drops;
   const cards = B.hunt.areas.map((a) => {
     const ch = L.huntChance(B, w, a);
     const mats = a.materials.map((id) => materialSvg(L.materialDef(B, id), 18)).join('');
     const weps = a.weapons.map((t) => weaponSvg(L.weaponDef(B, t), 0, 22)).join('');
-    return `<button class="area ${a.id === arenaArea ? 'on' : ''} ${ch <= B.hunt.minChance ? 'dim' : ''}" data-hunt="${a.id}" ${wait ? 'disabled' : ''}>
+    return `<button class="area ${a.id === arenaArea ? 'on' : ''} ${ch <= B.hunt.minChance ? 'dim' : ''}" data-hunt="${a.id}">
       <span class="nm">${a.name}</span><span class="pct" style="color:${winColor(ch)}">${pct(ch)}</span>
       <span class="winbar"><i style="width:${ch}%;background:${winColor(ch)}"></i></span>
       <span class="drops">${chip(`${COIN}${fmt(a.gold[0])}~${fmt(a.gold[1])}`)}${chip(`⭐${a.stars[0]}~${a.stars[1]}`)}
         <span class="sep"></span>${chip(`${mats} ${dr.materialChance}%`)}${chip(`${weps} ${dr.weaponChance}%`)}</span></button>`;
   }).join('');
-  const log = huntLog.length ? `<ul class="log">${huntLog.map((l) => `<li class="${l.cls}">${l.html}</li>`).join('')}</ul>` : '';
-  return arenaHtml(w) + `<div class="area-pick"><div class="areas" id="areas">${cards}</div>
-    <div class="area-nav"><button class="icon" id="areaUp" aria-label="이전 던전">▲</button><span id="areaPos"></span><button class="icon" id="areaDown" aria-label="다음 던전">▼</button></div></div>${log}`;
+  return arenaHtml(w) + `<button class="auto" id="autoBtn" data-auto></button><div class="area-pick"><div class="areas" id="areas">${cards}</div>
+    <div class="area-nav"><button class="icon" id="areaUp" aria-label="이전 던전">▲</button><span id="areaPos"></span><button class="icon" id="areaDown" aria-label="다음 던전">▼</button></div></div><div id="huntLog">${logHtml()}</div>`;
+}
+
+const logHtml = () => (huntLog.length ? `<ul class="log">${huntLog.map((l) => `<li class="${l.cls}">${l.html}</li>`).join('')}</ul>` : '');
+
+// ----- AUTO 사냥 (하루 한도: balance.json hunt.auto) -----
+/** 기기 날짜 '2026-12-26'. */
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** AUTO 버튼의 남은 시간과 켜짐 표시. */
+function renderAuto() {
+  const btn = $('autoBtn');
+  if (!btn) return;
+  const left = L.autoLeft(B, S, today());
+  const sec = Math.ceil(left / 1000);
+  const time = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  btn.textContent = `${autoTimer ? '⏸' : '▶'} AUTO ${time}`;
+  btn.setAttribute('aria-pressed', String(!!autoTimer));
+  btn.disabled = left <= 0;
+  btn.style.setProperty('--left', `${(left / (B.hunt.auto.dailyMinutes * 60000)) * 100}%`);
+}
+
+function setAuto(on) {
+  clearInterval(autoTimer);
+  autoTimer = on ? setInterval(autoTick, 100) : null;
+  keepAwake();
+  renderAuto();
+}
+
+/** 사냥 탭이 보일 때만 때립니다. 다른 탭·확인창·강화 중·화면 꺼짐에는 쉬고, 그동안 시간은 줄지 않습니다. */
+function autoTick() {
+  if (tab !== 'hunt' || document.hidden || busy || !$('modal').hidden || Date.now() < huntReadyAt) return;
+  if (!L.selected(S) || L.autoLeft(B, S, today()) <= 0) return setAuto(false);
+  doHunt(arenaArea, true);
+  if (L.autoLeft(B, S, today()) <= 0) setAuto(false);
+}
+
+/** AUTO 동안 화면 켜 두기 (지원하는 브라우저만). 다른 앱에 다녀오면 풀려서 다시 겁니다. */
+async function keepAwake() {
+  if (!autoTimer) {
+    wakeLock?.release().catch(() => {});
+    wakeLock = null;
+  } else if (!document.hidden && (!wakeLock || wakeLock.released)) {
+    try {
+      const lock = await navigator.wakeLock?.request('screen');
+      if (autoTimer) wakeLock = lock; else lock?.release().catch(() => {});
+    } catch { /* 배터리 절약 등으로 거절: 화면이 꺼지면 AUTO 도 쉼 */ }
+  }
 }
 
 /** 던전 목록: 카드 한 장만 보이는 스크롤 칸. arenaArea 카드에 맞춰 두고, 스크롤하면 전투 화면도 그 던전으로 바꿉니다. */
@@ -480,9 +536,17 @@ function doEnchant() {
   }, 380);
 }
 
+/** 판매 잠금 켜기·끄기 (무기마다). */
+function doLock(id) {
+  if (busy) return;
+  S = L.toggleLock(S, id);
+  save();
+  render();
+}
+
 async function doSell() {
   const w = L.selected(S);
-  if (!w || busy) return;
+  if (!w || busy || w.locked) return;
   const price = L.sellPrice(B, S, w);
   if (w.level >= 10) {
     busy = true;
@@ -511,7 +575,31 @@ function onToggle(key) {
   renderAnvil();
 }
 
+/** 사냥 한 번. 던전 목록은 그대로 두고 전투 화면과 기록만 바꿉니다. */
+function doHunt(areaId, auto = false) {
+  const { state, result } = auto ? L.autoHunt(B, S, areaId, today(), Math.random) : L.hunt(B, S, areaId, Math.random);
+  if (!result.ok) return toast(result.reason);
+  S = state;
+  arenaArea = areaId;
+  huntReadyAt = Date.now() + B.hunt.cooldownMs;
+  logHunt(result);
+  save();
+  renderTop();
+  renderAnvil();
+  $('arena').outerHTML = arenaHtml(L.selected(S));
+  $('arena').dataset.fought = '1';
+  $('huntLog').innerHTML = logHtml();
+  renderAuto();
+  playBattle(result);
+  // AUTO 는 계속 울리면 시끄러우므로 무기가 나왔을 때만 소리
+  if (result.weapon) SFX.success(); else if (!auto) (result.win ? SFX.coin : SFX.keep)();
+  setTimeout(() => { if (tab === 'hunt') renderArena(); }, B.hunt.cooldownMs + 20);
+}
+
 function onPanelClick(e) {
+  if (e.target.closest('[data-auto]')) return setAuto(!autoTimer);
+  const lock = e.target.closest('[data-lock]');
+  if (lock) return doLock(Number(lock.dataset.lock));
   const t = e.target.closest('[data-pick],[data-buy],[data-hunt],[data-craft]');
   if (!t || busy) return;
   if (t.dataset.pick) {
@@ -529,24 +617,7 @@ function onPanelClick(e) {
     render();
   } else if (t.dataset.hunt) {
     if (Date.now() < huntReadyAt) return;
-    const { state, result } = L.hunt(B, S, t.dataset.hunt, Math.random);
-    if (!result.ok) return toast(result.reason);
-    S = state;
-    arenaArea = t.dataset.hunt;
-    huntReadyAt = Date.now() + B.hunt.cooldownMs;
-    logHunt(result);
-    save();
-    renderTop();
-    renderAnvil();
-    renderPanel();
-    playBattle(result);
-    if (result.win) (result.weapon ? SFX.success : SFX.coin)(); else SFX.keep();
-    $('arena').dataset.fought = '1';
-    setTimeout(() => {
-      if (tab !== 'hunt') return;
-      renderArena();
-      document.querySelectorAll('[data-hunt]').forEach((b) => { b.disabled = false; });
-    }, B.hunt.cooldownMs + 20);
+    doHunt(t.dataset.hunt);
   } else if (t.dataset.craft) {
     const { state, result } = L.craft(B, S, t.dataset.craft);
     if (!result.ok) return toast(result.reason);
@@ -576,11 +647,13 @@ async function boot() {
   arenaArea = L.lastClearArea(B, S);
   $('enchantBtn').addEventListener('click', doEnchant);
   $('sellBtn').addEventListener('click', doSell);
+  $('lockBtn').addEventListener('click', () => { const w = L.selected(S); if (w) doLock(w.id); });
   $('tShield').addEventListener('click', () => onToggle('protect'));
   $('tWard').addEventListener('click', () => onToggle('ward'));
   $('tLuck').addEventListener('click', () => onToggle('luck'));
   $('mute').addEventListener('click', () => { prefs.muted = !prefs.muted; savePrefs(); renderTop(); });
   $('panel').addEventListener('click', onPanelClick);
+  document.addEventListener('visibilitychange', keepAwake);
   document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
     tab = b.dataset.tab;
     if (tab === 'hunt' && Date.now() >= huntReadyAt) arenaArea = L.lastClearArea(B, S);
@@ -589,7 +662,8 @@ async function boot() {
   $('resetBtn').addEventListener('click', async () => {
     if (!(await askConfirm({ html: '↺ 처음부터', yes: '초기화' }))) return;
     huntLog.length = 0;
-    S = L.newState(B);
+    setAuto(false);
+    S = { ...L.newState(B), auto: S.auto }; // 오늘 쓴 AUTO 시간은 초기화해도 그대로
     arenaArea = L.lastClearArea(B, S);
     save();
     $('result').textContent = '';
@@ -599,6 +673,7 @@ async function boot() {
   initAccount({
     getState: () => S,
     setState: (saved) => {
+      setAuto(false);
       S = L.loadState(B, JSON.stringify(saved));
       L.ensureStarter(B, S);
       arenaArea = L.lastClearArea(B, S);
