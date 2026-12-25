@@ -269,3 +269,12 @@ test('수치표: 사냥터의 재료·무기와 조합법이 모두 정의돼 �
     assert.ok(r.makes.weapon ? L.weaponDef(B, r.makes.weapon) : B.items[r.makes.item], r.id);
   }
 });
+
+test('마지막으로 이긴 사냥터를 기억하고, 지면 바뀌지 않는다', () => {
+  const s = L.newState(B);
+  assert.equal(L.lastClearArea(B, s), B.hunt.areas[0].id);
+  const win = L.hunt(B, s, 'fog', () => 0).state;
+  assert.equal(L.lastClearArea(B, win), 'fog');
+  const lose = L.hunt(B, win, 'tower', () => 0.99).state;
+  assert.equal(L.lastClearArea(B, L.loadState(B, JSON.stringify(lose))), 'fog');
+});

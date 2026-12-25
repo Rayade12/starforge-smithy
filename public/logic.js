@@ -299,6 +299,11 @@ export function huntChance(b, w, area) {
   return Math.max(h.minChance, Math.min(h.maxChance, (attack(b, w) / area.power) * h.winScale));
 }
 
+/** 마지막으로 이긴 사냥터의 id. 아직 없으면 첫 사냥터. */
+export function lastClearArea(b, s) {
+  return (b.hunt.areas.find((a) => a.id === s.lastClear) || b.hunt.areas[0]).id;
+}
+
 /**
  * 사냥을 한 번 합니다. 이기면 골드와 별조각, 낮은 확률로 재료와 무기를 얻습니다. 져도 잃는 것은 없습니다.
  * result.material = { id, amount } | null
@@ -315,6 +320,7 @@ export function hunt(b, s0, areaId, rng) {
   const win = rng() * 100 < chance;
   const result = { ok: true, win, chance, area: area.id, gold: 0, stars: 0, material: null, weapon: null };
   if (!win) return { state: s, result };
+  s.lastClear = area.id;
 
   const dr = b.hunt.drops;
   result.gold = randInt(rng, area.gold);

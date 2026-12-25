@@ -244,7 +244,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes hurt2 { 0%,100% { transform: translateX(0); filter: none } 30% { transform: translateX(8px); filter: brightness(2.2) } 60% { transform: translateX(-5px) } }
 
 /* 사냥터 카드 */
-.areas { display: grid; gap: 8px; }
+/* 한 장만 보이고 위아래로 스크롤 */
+.area-pick { display: flex; gap: 6px; align-items: stretch; }
+.areas { position: relative; flex: 1; min-width: 0; display: grid; grid-auto-rows: 1fr; gap: 8px; overflow-y: auto;
+  scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
+.areas::-webkit-scrollbar { display: none; }
+.areas .area { scroll-snap-align: start; scroll-snap-stop: always; }
+.area-nav { flex: none; width: 34px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+.area-nav .icon { width: 34px; height: 32px; padding: 0; font-size: 13px; color: var(--gold); }
+.area-nav .icon:disabled { opacity: .25; }
+#areaPos { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .area { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; text-align: left; padding: 8px 10px;
   border-radius: 10px; border: 1px solid transparent; background: #0002; width: 100%; }
 .area.on { border-color: var(--gold); }

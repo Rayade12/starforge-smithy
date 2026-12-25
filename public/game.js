@@ -20,7 +20,8 @@ let S; // 상태
 let tab = 'rack';
 let busy = false;
 let huntReadyAt = 0;
-let arenaArea = null; // 전투 화면에 띄울 사냥터
+let arenaArea = null; // 전투 화면과 던전 목록에 띄울 사냥터
+let areaObserver = null; // 던전 목록 너비가 바뀌면 카드 높이를 다시 맞춤
 const huntLog = []; // 최근 사냥 결과 (화면용, 저장 안 함)
 let prefs = { muted: false, protect: false, ward: false, luck: false };
 
@@ -224,6 +225,7 @@ function renderPanel() {
   const p = $('panel');
   const html = { rack: rackHtml, shop: shopHtml, hunt: huntHtml, craft: craftHtml, codex: codexHtml, stats: statsHtml }[tab];
   p.innerHTML = html();
+  if (tab === 'hunt') setupAreaScroll();
 }
 
 function rackHtml() {
@@ -291,7 +293,52 @@ function huntHtml() {
         <span class="sep"></span>${chip(`${mats} ${dr.materialChance}%`)}${chip(`${weps} ${dr.weaponChance}%`)}</span></button>`;
   }).join('');
   const log = huntLog.length ? `<ul class="log">${huntLog.map((l) => `<li class="${l.cls}">${l.html}</li>`).join('')}</ul>` : '';
-  return arenaHtml(w) + `<div class="areas">${cards}</div>${log}`;
+  return arenaHtml(w) + `<div class="area-pick"><div class="areas" id="areas">${cards}</div>
+    <div class="area-nav"><button class="icon" id="areaUp" aria-label="이전 던전">▲</button><span id="areaPos"></span><button class="icon" id="areaDown" aria-label="다음 던전">▼</button></div></div>${log}`;
+}
+
+/** 던전 목록: 카드 한 장만 보이는 스크롤 칸. arenaArea 카드에 맞춰 두고, 스크롤하면 전투 화면도 그 던전으로 바꿉니다. */
+function setupAreaScroll() {
+  const box = $('areas');
+  if (!box) return;
+  const areas = B.hunt.areas;
+  const step = () => (box.children[1] ? box.children[1].offsetTop - box.children[0].offsetTop : box.clientHeight);
+  const fit = () => { // 카드 높이는 화면 너비에 따라 달라서 재어 맞춥니다
+    box.style.height = `${box.children[0].offsetHeight}px`;
+    box.scrollTop = areas.findIndex((a) => a.id === arenaArea) * step();
+  };
+  const mark = () => {
+    const i = areas.findIndex((a) => a.id === arenaArea);
+    $('areaPos').textContent = `${i + 1}/${areas.length}`;
+    $('areaUp').disabled = i <= 0;
+    $('areaDown').disabled = i >= areas.length - 1;
+    [...box.children].forEach((c, k) => { c.classList.toggle('on', k === i); c.tabIndex = k === i ? 0 : -1; });
+  };
+  const move = (d) => box.scrollBy({ top: d * step(), behavior: 'smooth' });
+  $('areaUp').onclick = () => move(-1);
+  $('areaDown').onclick = () => move(1);
+  fit();
+  mark();
+  let settle;
+  box.addEventListener('scroll', () => {
+    if (!box.isConnected) return; // 다시 그려져 사라진 목록에서 늦게 온 신호
+    const i = Math.max(0, Math.min(areas.length - 1, Math.round(box.scrollTop / step())));
+    if (areas[i].id !== arenaArea) { arenaArea = areas[i].id; mark(); }
+    clearTimeout(settle);
+    settle = setTimeout(() => { if (box.isConnected) renderArena(); }, 120);
+  });
+  areaObserver?.disconnect();
+  let width = box.clientWidth;
+  areaObserver = new ResizeObserver(() => { if (box.clientWidth !== width) { width = box.clientWidth; fit(); } });
+  areaObserver.observe(box);
+}
+
+/** 전투 화면만 다시 그립니다 (목록의 스크롤은 그대로). 전투 중이면 끝난 뒤에 불립니다. */
+function renderArena() {
+  const el = $('arena');
+  const w = L.selected(S);
+  if (!el || !w || Date.now() < huntReadyAt || el.dataset.area === arenaArea && !el.dataset.fought) return;
+  el.outerHTML = arenaHtml(w);
 }
 
 /** 얻은 것들을 아이콘 칩으로. */
@@ -494,7 +541,12 @@ function onPanelClick(e) {
     renderPanel();
     playBattle(result);
     if (result.win) (result.weapon ? SFX.success : SFX.coin)(); else SFX.keep();
-    setTimeout(() => { if (tab === 'hunt') renderPanel(); }, B.hunt.cooldownMs + 20);
+    $('arena').dataset.fought = '1';
+    setTimeout(() => {
+      if (tab !== 'hunt') return;
+      renderArena();
+      document.querySelectorAll('[data-hunt]').forEach((b) => { b.disabled = false; });
+    }, B.hunt.cooldownMs + 20);
   } else if (t.dataset.craft) {
     const { state, result } = L.craft(B, S, t.dataset.craft);
     if (!result.ok) return toast(result.reason);
@@ -521,7 +573,7 @@ async function boot() {
   loadPrefs();
   S = L.loadState(B, loadSaved());
   if (L.ensureStarter(B, S)) save();
-  arenaArea = B.hunt.areas[0].id;
+  arenaArea = L.lastClearArea(B, S);
   $('enchantBtn').addEventListener('click', doEnchant);
   $('sellBtn').addEventListener('click', doSell);
   $('tShield').addEventListener('click', () => onToggle('protect'));
@@ -529,11 +581,16 @@ async function boot() {
   $('tLuck').addEventListener('click', () => onToggle('luck'));
   $('mute').addEventListener('click', () => { prefs.muted = !prefs.muted; savePrefs(); renderTop(); });
   $('panel').addEventListener('click', onPanelClick);
-  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; renderPanel(); }));
+  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+    tab = b.dataset.tab;
+    if (tab === 'hunt' && Date.now() >= huntReadyAt) arenaArea = L.lastClearArea(B, S);
+    renderPanel();
+  }));
   $('resetBtn').addEventListener('click', async () => {
     if (!(await askConfirm({ html: '↺ 처음부터', yes: '초기화' }))) return;
     huntLog.length = 0;
     S = L.newState(B);
+    arenaArea = L.lastClearArea(B, S);
     save();
     $('result').textContent = '';
     render();
@@ -544,6 +601,7 @@ async function boot() {
     setState: (saved) => {
       S = L.loadState(B, JSON.stringify(saved));
       L.ensureStarter(B, S);
+      arenaArea = L.lastClearArea(B, S);
       saveLocal();
       huntLog.length = 0;
       $('result').textContent = '';
