@@ -1,5 +1,5 @@
 // 별빛 대장간 — 그림.
-// GPT 그림 파일(public/img/, manifest.json 에 적힌 것)이 있으면 그 그림을 쓰고,
+// 그림 파일(public/img/, manifest.json 에 적힌 것. 일부는 OpenVFX CC0: docs/asset-provenance.yaml)이 있으면 그 그림을 쓰고,
 // 없으면 코드로 그린 SVG 를 대신 씁니다.
 
 /** 단계에 따른 빛깔 등급: 0~4 없음, 5~9 파랑, 10~14 보라, 15~19 주황, 20 금빛. */
@@ -127,10 +127,20 @@ export function itemSvg(kind, size = 16) {
 const MON_COLORS = { meadow: '#f4f1ff', fog: '#b9a3e8', cave: '#5fd0e0', nest: '#9a8f8a', tower: '#3b4fb8',
   canyon: '#c98a6a', nebula: '#c78bff', core: '#fff3b0' };
 
-/** 몬스터 그림 (mon-<사냥터 id>). 없으면 동글동글한 코드 그림. */
-export function monsterArt(areaId, size = 110) {
+/**
+ * 사냥터에 나올 수 있는 몬스터 그림 이름들. 보스 그림(boss-<id>)이 없으면 일반 몬스터가 대신합니다.
+ * @param {string} areaId @param {boolean} [boss] @returns {string[]} 예: ['mon-fog', 'mon-fog-2']
+ */
+export function monsterKeys(areaId, boss = false) {
+  if (boss && ART.has('boss-' + areaId)) return ['boss-' + areaId];
+  const more = ['-2', '-3'].map((n) => 'mon-' + areaId + n).filter((k) => ART.has(k));
+  return ['mon-' + areaId, ...more];
+}
+
+/** 몬스터 그림 (key: monsterKeys 중 하나). 그림 파일이 없으면 동글동글한 코드 그림. */
+export function monsterArt(areaId, size = 110, key = 'mon-' + areaId) {
   const c = MON_COLORS[areaId] || '#ccc';
-  return imgOr('mon-' + areaId, size, `<svg viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">
+  return imgOr(key, size, `<svg viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">
     <ellipse cx="50" cy="92" rx="28" ry="5" fill="#0004"/>
     <path d="M18 70 C14 40 30 18 52 18 C74 18 88 40 82 70 C78 88 24 90 18 70 Z" fill="${c}" stroke="#2a1f4a" stroke-width="3"/>
     <ellipse cx="38" cy="52" rx="6" ry="8" fill="#2a1f4a"/><ellipse cx="62" cy="52" rx="6" ry="8" fill="#2a1f4a"/>

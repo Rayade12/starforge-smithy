@@ -1,7 +1,7 @@
 // 별빛 대장간 규칙 테스트: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import * as L from '../public/logic.js';
 
 const B = JSON.parse(readFileSync(new URL('../public/data/balance.json', import.meta.url), 'utf8'));
@@ -451,4 +451,14 @@ test('옵션 다시 뽑기: 비용을 내고 적어도 1개, 돈이 없으면 �
   assert.equal(state.gold, s.gold - cost.gold);
   assert.equal(state.stars, s.stars - cost.stars);
   assert.equal(L.reroll(B, { ...s, stars: 0 }, s.weapons[0].id, fixed(0)).result.ok, false);
+});
+
+test('그림: 목록의 파일이 모두 있고, 사냥터마다 몬스터·보스·배경, 재료·부적마다 아이콘이 있다', () => {
+  const pub = new URL('../public/', import.meta.url);
+  const { files } = JSON.parse(readFileSync(new URL('img/manifest.json', pub), 'utf8'));
+  for (const f of files) assert.ok(existsSync(new URL('img/' + f, pub)), f);
+  const names = new Set(files.map((f) => f.replace(/\.[a-z]+$/, '')));
+  for (const a of B.hunt.areas) for (const k of ['mon-', 'boss-', 'bg-']) assert.ok(names.has(k + a.id), k + a.id);
+  for (const m of B.materials) assert.ok(names.has('m-' + m.id), m.id);
+  for (const id of Object.keys(B.items)) assert.ok(names.has('i-' + id), id);
 });

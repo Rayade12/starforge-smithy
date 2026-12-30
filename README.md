@@ -62,6 +62,12 @@
    ```
 3. 새로고침. 없는 그림은 코드로 그린 그림이 대신 나옵니다.
 
+### OpenVFX 그림·소리 (CC0)
+
+추가 몬스터(`mon-<사냥터>-2`, `-3`) · 보스(`boss-<사냥터>`) · 배경(`bg-`) · 재료(`m-`) · 부적(`i-`) · 소리(`public/snd/`)는
+[OpenVFX](https://openvfx.ai/assets)에서 받았습니다. 파일마다의 출처: [`docs/asset-provenance.yaml`](docs/asset-provenance.yaml).
+다시 만들기: `python -I tools/import-openvfx.py <원본 폴더>`
+
 `art-src/`는 큰 원본이라 GitHub에 올리지 않아도 됩니다 (`public/img/`만 있으면 됩니다).
 
 ## 내 PC에서 실행
@@ -110,6 +116,7 @@ npm start
 | `public/index.html`, `style.css` | 화면 |
 | `public/game.js` | 화면 그리기, 입력, 소리, 저장 |
 | `public/logic.js` | 게임 규칙 (DOM 없음, 테스트 대상) |
+| `public/sound.js` | 효과음과 배경 음악 |
 | `public/art.js` | 무기 그림 (코드로 그리는 SVG) |
 | `public/data/balance.json` | 게임 수치 |
 | `tests/logic.test.js` | 규칙 테스트 (`npm test`) |

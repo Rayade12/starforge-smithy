@@ -60,7 +60,7 @@ foreach ($f in Get-ChildItem $src -File | Where-Object { $_.Extension -match '^\
 }
 
 # manifest: public/img 에 실제로 있는 그림 전부
-$files = Get-ChildItem $dst -File | Where-Object { $_.Extension -in '.png', '.jpg' } | ForEach-Object { $_.Name } | Sort-Object
+$files = Get-ChildItem $dst -File | Where-Object { $_.Extension -in '.png', '.jpg', '.webp' } | ForEach-Object { $_.Name } | Sort-Object
 $json = '{ "files": [' + (($files | ForEach-Object { '"' + $_ + '"' }) -join ', ') + '] }'
 [IO.File]::WriteAllText((Join-Path $dst 'manifest.json'), $json, (New-Object System.Text.UTF8Encoding $false))
 Write-Host "manifest.json: $($files.Count)장"

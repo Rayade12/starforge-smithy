@@ -1,7 +1,8 @@
 // 별빛 대장간 — 화면과 입력. 규칙은 logic.js, 수치는 data/balance.json, 그림은 art.js.
 // 화면 원칙: 설명 문장 없이 짧은 글자 · 숫자 · 아이콘 · 막대 · 흐림으로 뜻을 전합니다.
 import * as L from './logic.js';
-import { weaponSvg, glowTier, materialSvg, itemSvg, monsterArt, icon, artUrl, loadArt } from './art.js';
+import { weaponSvg, glowTier, materialSvg, itemSvg, monsterArt, monsterKeys, icon, artUrl, loadArt } from './art.js';
+import { play, unlockSound, setMusic } from './sound.js';
 import { initAccount, queueSave } from './account.js';
 
 const SAVE_KEY = 'starforge-save-v1';
@@ -26,7 +27,8 @@ let areaObserver = null; // 던전 목록 너비가 바뀌면 카드 높이를 �
 let autoTimer = null; // AUTO 사냥이 켜져 있으면 타이머
 let wakeLock = null; // AUTO 중 휴대폰 화면이 꺼지지 않게
 const huntLog = []; // 최근 사냥 결과 (화면용, 저장 안 함)
-let prefs = { muted: false, protect: false, ward: false, luck: false };
+let prefs = { muted: false, protect: false, ward: false, luck: false, music: true };
+let foe = { key: '', art: '' }; // 지금 서 있는 몬스터: 이기거나 던전을 바꾸면 새로 고름
 
 // ---------- 저장 ----------
 // 늘 이 브라우저에 저장하고, 로그인했으면 계정(서버)에도 보냅니다 (account.js).
@@ -70,13 +72,23 @@ function tone(freqs, dur = 0.12, type = 'triangle', gap = 0.09) {
   } catch { /* 소리 없이 진행 */ }
 }
 const SFX = {
-  hit: () => tone([180], 0.08, 'square'),
-  success: () => tone([523, 659, 784, 1046], 0.16),
-  keep: () => tone([330, 300], 0.14),
-  down: () => tone([392, 330, 262], 0.16, 'sawtooth'),
-  destroy: () => tone([200, 140, 90, 60], 0.25, 'sawtooth', 0.12),
-  coin: () => tone([988, 1318], 0.1, 'sine', 0.07),
+  hit: () => sound('hit') || tone([180], 0.08, 'square'),
+  success: () => sound('success') || tone([523, 659, 784, 1046], 0.16),
+  great: () => sound('great') || SFX.success(),
+  keep: () => sound('keep') || tone([330, 300], 0.14),
+  down: () => sound('down') || tone([392, 330, 262], 0.16, 'sawtooth'),
+  destroy: () => sound('destroy') || tone([200, 140, 90, 60], 0.25, 'sawtooth', 0.12),
+  coin: () => sound('coin') || tone([988, 1318], 0.1, 'sine', 0.07),
+  slash: () => sound('slash'),
+  bow: () => sound('bow'),
 };
+/** 소리 파일 재생. 음소거면 조용히 끝(true), 아직 못 불러왔으면 false → 신호음으로 대신. */
+function sound(name) { return prefs.muted || play(name); }
+/** 배경 음악: 사냥 탭에서만. 보스 층이면 보스 음악. */
+function syncMusic() {
+  const on = tab === 'hunt' && !prefs.muted && prefs.music && !document.hidden && L.selected(S);
+  setMusic(on ? (fightDef().boss ? 'bgm-boss' : 'bgm') : null);
+}
 
 // ---------- 공통 ----------
 /** 짧은 알림. html 은 아이콘·칩만 (설명 문장 금지). */
@@ -243,6 +255,7 @@ function renderPanel() {
   const html = { rack: rackHtml, shop: shopHtml, hunt: huntHtml, craft: craftHtml, quest: questHtml, codex: codexHtml, stats: statsHtml }[tab];
   p.innerHTML = html();
   if (tab === 'hunt') { setupAreaScroll(); renderAuto(); }
+  syncMusic();
   renderDot();
 }
 
@@ -284,6 +297,16 @@ function fightDef() {
 }
 const fightKey = (a) => a.id + (a.floor || '');
 
+/** 이 싸움에 나올 몬스터 그림. 같은 싸움터에서는 이길 때까지 같은 몬스터. */
+function foeArt(area, art) {
+  const key = fightKey(area);
+  if (foe.key !== key) {
+    const keys = monsterKeys(art, area.boss);
+    foe = { key, art: keys[Math.floor(Math.random() * keys.length)] };
+  }
+  return foe.art;
+}
+
 function arenaHtml(w, area = fightDef()) {
   const art = area.art || area.id;
   const bg = artUrl('bg-' + art);
@@ -301,7 +324,7 @@ function arenaHtml(w, area = fightDef()) {
   return `<div class="arena ${cls}" id="arena" data-area="${art}" data-key="${fightKey(area)}" ${style ? `style="${style}"` : ''}>
     ${chip(`${area.boss ? '👑 ' : ''}${area.name}`, 'area-tag big')}
     <div class="side me">${me}</div>${d.ranged ? '<i class="arrow"></i>' : ''}
-    <div class="side foe"><div class="hpbar"><i id="hp"></i></div><div class="fx">${monsterArt(art, area.boss ? 128 : 104)}</div></div>
+    <div class="side foe"><div class="hpbar"><i id="hp"></i></div><div class="fx">${monsterArt(art, area.boss ? 128 : 104, foeArt(area, art))}</div></div>
     <div class="float" id="floatTxt"></div></div>`;
 }
 
@@ -313,7 +336,8 @@ function huntHtml() {
   const w = L.selected(S);
   if (!w) return '<div class="empty">—</div>';
   const mode = (id, name) => `<button data-mode="${id}" class="${huntMode === id ? 'on' : ''}" aria-pressed="${huntMode === id}">${name}</button>`;
-  const modes = `<div class="modes">${mode('area', '던전')}${mode('endless', `무한 던전 ${S.tower.best}층`)}</div>`;
+  const music = `<button class="music" data-music aria-pressed="${prefs.music}" aria-label="음악" title="음악">🎵</button>`;
+  const modes = `<div class="modes">${mode('area', '던전')}${mode('endless', `무한 던전 ${S.tower.best}층`)}${music}</div>`;
   const auto = '<button class="auto" id="autoBtn" data-auto></button>';
   const log = `<div id="huntLog">${logHtml()}</div>`;
   if (huntMode === 'endless') return `${modes}${arenaHtml(w)}${auto}<div id="floorCard">${floorHtml()}</div>${log}`;
@@ -453,7 +477,9 @@ function renderArena() {
   const el = $('arena');
   const w = L.selected(S);
   if (!el || !w || Date.now() < huntReadyAt || el.dataset.key === fightKey(fightDef()) && !el.dataset.fought) return;
+  if (el.dataset.fought === 'win') foe.key = '';
   el.outerHTML = arenaHtml(w);
+  syncMusic();
 }
 
 /** 얻은 것들을 아이콘 칩으로. */
@@ -602,7 +628,7 @@ function doEnchant() {
   sparks(6);
   setTimeout(() => {
     art.className = 'weapon ' + (result.outcome === 'success' ? 'up' : result.outcome === 'destroy' ? 'boom' : 'hit');
-    SFX[result.outcome]();
+    SFX[result.outcome === 'success' && result.to >= 10 ? 'great' : result.outcome]();
     if (result.outcome === 'success') sparks(14 + result.to, glowTier(result.to).color || undefined);
     const res = $('result');
     res.className = 'result ' + result.outcome;
@@ -671,7 +697,7 @@ function doHunt(areaId, auto = false) {
   renderTop();
   renderAnvil();
   $('arena').outerHTML = arenaHtml(L.selected(S), area);
-  $('arena').dataset.fought = '1';
+  $('arena').dataset.fought = result.win ? 'win' : 'lose';
   $('huntLog').innerHTML = logHtml();
   if (areaId === L.ENDLESS) {
     $('floorCard').innerHTML = floorHtml();
@@ -681,7 +707,13 @@ function doHunt(areaId, auto = false) {
   renderDot();
   playBattle(result);
   // AUTO 는 계속 울리면 시끄러우므로 무기가 나왔을 때만 소리
-  if (result.weapon) SFX.success(); else if (!auto) (result.win ? SFX.coin : SFX.keep)();
+  const d = L.weaponDef(B, L.selected(S).type);
+  if (!auto) {
+    setTimeout(d.bow ? SFX.bow : SFX.slash, d.bow ? 250 : 130);
+    if (d.twin) setTimeout(SFX.slash, 430);
+  }
+  const late = d.ranged || d.twin ? 850 : 550; // 몬스터가 쓰러지거나 반격할 때
+  if (result.weapon) setTimeout(SFX.success, late); else if (!auto) setTimeout(result.win ? SFX.coin : SFX.keep, late);
   setTimeout(() => { if (tab === 'hunt') renderArena(); }, B.hunt.cooldownMs + 20);
 }
 
@@ -752,6 +784,13 @@ function onPanelClick(e) {
     if (huntMode !== mode.dataset.mode) { huntMode = mode.dataset.mode; renderPanel(); }
     return;
   }
+  const music = e.target.closest('[data-music]');
+  if (music) {
+    prefs.music = !prefs.music;
+    music.setAttribute('aria-pressed', String(prefs.music));
+    savePrefs();
+    return syncMusic();
+  }
   const claim = e.target.closest('[data-claim]');
   if (claim) {
     if (busy) return;
@@ -818,9 +857,10 @@ async function boot() {
   $('tShield').addEventListener('click', () => onToggle('protect'));
   $('tWard').addEventListener('click', () => onToggle('ward'));
   $('tLuck').addEventListener('click', () => onToggle('luck'));
-  $('mute').addEventListener('click', () => { prefs.muted = !prefs.muted; savePrefs(); renderTop(); });
+  $('mute').addEventListener('click', () => { prefs.muted = !prefs.muted; savePrefs(); renderTop(); syncMusic(); });
   $('panel').addEventListener('click', onPanelClick);
-  document.addEventListener('visibilitychange', keepAwake);
+  document.addEventListener('visibilitychange', () => { keepAwake(); syncMusic(); });
+  document.addEventListener('pointerdown', unlockSound, { once: true });
   document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
     tab = b.dataset.tab;
     if (tab === 'hunt' && Date.now() >= huntReadyAt) arenaArea = L.lastClearArea(B, S);
