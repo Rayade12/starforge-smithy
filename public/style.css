@@ -244,6 +244,47 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .arena.twin.lose .foe .fx { animation: hurt .25s .2s, hurt2 .25s .5s, strike .4s .8s; }
 @keyframes hurt2 { 0%,100% { transform: translateX(0); filter: none } 30% { transform: translateX(8px); filter: brightness(2.2) } 60% { transform: translateX(-5px) } }
 
+/* 무기별 공격 (balance.json weapons.attack). 손잡이를 축으로 돌고, --reach 만큼 나아가 무기 끝이 몬스터에 닿음 */
+.arena { container-type: inline-size; }
+.arena.fight .me { z-index: 1; } /* 무기가 몬스터 앞으로 */
+.arena .area-tag, .arena .float { z-index: 2; }
+.arena.slash.win .foe .fx, .arena.thrust.win .foe .fx { animation: hurt .3s .27s, faint .45s .6s forwards; }
+.arena.slash.lose .foe .fx, .arena.thrust.lose .foe .fx { animation: hurt .25s .27s, strike .4s .55s; }
+.arena.slash .hpbar i, .arena.thrust .hpbar i { transition-delay: .28s; }
+.arena .me { --reach: calc(78cqw - 158px); }
+.arena.slash .me .fx, .arena.thrust .me .fx, .arena.cast .me .fx { transform-origin: 18% 82%; }
+.arena.flip .me .art img { transform: matrix(0, -1, -1, 0, 0, 0); } /* 손잡이 축으로 뒤집어 도끼날이 아래로 */
+/* slash: 머리 위로 들었다가 위에서 아래로 내려침 */
+.arena.slash.fight .me .fx { animation: slash .6s; }
+.arena.slash.lose .me .fx { animation: slash .6s, hurt .3s .75s; }
+@keyframes slash { 0%,100% { transform: none; animation-timing-function: ease-out }
+  34% { transform: translate(calc(var(--reach) * .7), -48px) rotate(-62deg); animation-timing-function: cubic-bezier(.6, 0, .9, .6) }
+  54% { transform: translate(var(--reach), -34px) rotate(66deg) } 66% { transform: translate(var(--reach), -32px) rotate(70deg); animation-timing-function: ease-in-out } }
+.arena .swipe { position: absolute; right: calc(10% + 4px); bottom: 6px; width: 110px; height: 130px; opacity: 0; pointer-events: none;
+  fill: #fff; filter: drop-shadow(0 0 5px var(--shot)) drop-shadow(0 0 10px var(--shot)); }
+.arena.fight .swipe { animation: swipe .32s .25s ease-out; }
+@keyframes swipe { 0% { opacity: .75; clip-path: inset(0 0 100% 0) } 35% { opacity: .75; clip-path: inset(0) } 100% { opacity: 0; clip-path: inset(60% 0 0 0) } }
+/* thrust: 창을 눕혀 뒤로 당겼다가 곧게 찌름 */
+.arena.thrust.fight .me .fx { animation: thrust .6s; }
+.arena.thrust.lose .me .fx { animation: thrust .6s, hurt .3s .75s; }
+@keyframes thrust { 0%,100% { transform: none; animation-timing-function: ease-out }
+  32% { transform: translate(-22px, -32px) rotate(45deg); animation-timing-function: cubic-bezier(.7, 0, 1, .5) }
+  48% { transform: translate(var(--reach), -32px) rotate(45deg) } 62% { transform: translate(calc(var(--reach) - 6px), -32px) rotate(45deg); animation-timing-function: ease-in-out } }
+/* cast: 지팡이를 들어 빛을 모으고 휘둘러 마법 구슬을 쏨 */
+.arena.cast.fight .me .fx { animation: cast .55s ease-in-out; }
+.arena.cast.lose .me .fx { animation: cast .55s ease-in-out, hurt .3s 1.05s; }
+@keyframes cast { 0%,100% { transform: none; filter: none } 40% { transform: translate(-6px, -8px) rotate(-16deg); filter: brightness(1.7) }
+  60% { transform: translate(12px, -4px) rotate(20deg); filter: brightness(1.3) } }
+.arena .orb, .arena .burst { position: absolute; border-radius: 50%; opacity: 0; pointer-events: none; }
+.arena .orb { left: calc(12% + 62px); bottom: 66px; width: 24px; height: 24px; background: radial-gradient(circle, #fff 25%, var(--shot) 55%, #8b6cff 80%);
+  box-shadow: 0 0 10px 3px var(--shot), 0 0 22px 6px #8b6cff, -16px 1px 14px -2px var(--shot), -32px 2px 14px -5px #8b6cff; }
+.arena.fight .orb { animation: orb .56s linear; }
+@keyframes orb { 0% { opacity: 0; transform: translateX(-8px) scale(0) } 42% { opacity: 1; transform: none; left: calc(12% + 62px); bottom: 74px; animation-timing-function: ease-in }
+  92% { opacity: 1; left: calc(90% - 66px); bottom: 52px } 100% { opacity: 0; left: calc(90% - 60px); bottom: 52px; transform: scale(1.6) } }
+.arena .burst { right: calc(10% + 2px); bottom: 12px; width: 100px; height: 100px; background: radial-gradient(circle, #fff, var(--shot) 25%, #8b6cff88 50%, transparent 68%); }
+.arena.fight .burst { animation: burst .35s .5s ease-out; }
+@keyframes burst { 0% { opacity: 1; transform: scale(.2) } 100% { opacity: 0; transform: scale(1.35) } }
+
 /* 사냥터 카드 */
 /* 판매 잠금 (무기마다) */
 .lock { flex: none; width: 40px; height: 40px; padding: 0; font-size: 17px; border-radius: 10px; border: 1px solid var(--line); background: #0002; }

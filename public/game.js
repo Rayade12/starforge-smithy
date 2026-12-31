@@ -81,6 +81,7 @@ const SFX = {
   coin: () => sound('coin') || tone([988, 1318], 0.1, 'sine', 0.07),
   slash: () => sound('slash'),
   bow: () => sound('bow'),
+  cast: () => tone([660, 990, 1480], 0.14, 'sine', 0.05),
 };
 /** 소리 파일 재생. 음소거면 조용히 끝(true), 아직 못 불러왔으면 false → 신호음으로 대신. */
 function sound(name) { return prefs.muted || play(name); }
@@ -307,11 +308,17 @@ function foeArt(area, art) {
   return foe.art;
 }
 
+/** 공격 모양(balance.json weapons.attack)마다 덧그리는 효과: slash 베는 궤적 · cast 마법 구슬과 폭발. thrust 는 무기만 움직임. */
+const ATTACK_FX = {
+  slash: '<svg class="swipe" viewBox="0 0 110 130" aria-hidden="true"><path d="M14 4 Q108 34 72 126 Q90 46 14 4 Z"/></svg>',
+  cast: '<i class="orb"></i><i class="burst"></i>',
+};
+
 function arenaHtml(w, area = fightDef()) {
   const art = area.art || area.id;
   const bg = artUrl('bg-' + art);
   const d = L.weaponDef(B, w.type);
-  const style = [bg ? `--bgimg:url('${bg}')` : '', d.ranged ? `--shot:${d.color}` : ''].filter(Boolean).join(';');
+  const style = [bg ? `--bgimg:url('${bg}')` : '', `--shot:${d.color}`].filter(Boolean).join(';');
   let me = `<div class="fx">${weaponSvg(d, w.level, 84)}</div>`;
   if (d.twin) me = d.twin.map((k, i) => `<div class="fx ${'ab'[i]}">${weaponSvg(d, w.level, 84, k)}</div>`).join('');
   if (d.bow) {
@@ -320,12 +327,13 @@ function arenaHtml(w, area = fightDef()) {
       <polyline id="bowString" points="${x},${y0} ${x},${(y0 + y1) / 2} ${x},${y1}" stroke="#e8fff6" stroke-width="1.2" fill="none"
         style="filter:drop-shadow(0 0 2px ${d.color})"/></svg></div>`;
   }
-  const cls = [d.ranged ? 'ranged' : '', d.twin ? 'twin' : ''].join(' ').trim();
+  const cls = [d.ranged && 'ranged', d.twin && 'twin', d.attack, d.flip && 'flip'].filter(Boolean).join(' ');
+  const fx = d.bow ? '<i class="arrow"></i>' : ATTACK_FX[d.attack] || '';
   return `<div class="arena ${cls}" id="arena" data-area="${art}" data-key="${fightKey(area)}" ${style ? `style="${style}"` : ''}>
     ${chip(`${area.boss ? '👑 ' : ''}${area.name}`, 'area-tag big')}
-    <div class="side me">${me}</div>${d.ranged ? '<i class="arrow"></i>' : ''}
+    <div class="side me">${me}</div>
     <div class="side foe"><div class="hpbar"><i id="hp"></i></div><div class="fx">${monsterArt(art, area.boss ? 128 : 104, foeArt(area, art))}</div></div>
-    <div class="float" id="floatTxt"></div></div>`;
+    ${fx}<div class="float" id="floatTxt"></div></div>`;
 }
 
 function winColor(ch) {
@@ -709,7 +717,8 @@ function doHunt(areaId, auto = false) {
   // AUTO 는 계속 울리면 시끄러우므로 무기가 나왔을 때만 소리
   const d = L.weaponDef(B, L.selected(S).type);
   if (!auto) {
-    setTimeout(d.bow ? SFX.bow : SFX.slash, d.bow ? 250 : 130);
+    if (d.attack === 'cast') setTimeout(SFX.cast, 230);
+    else setTimeout(d.bow ? SFX.bow : SFX.slash, d.bow ? 250 : 130);
     if (d.twin) setTimeout(SFX.slash, 430);
   }
   const late = d.ranged || d.twin ? 850 : 550; // 몬스터가 쓰러지거나 반격할 때
