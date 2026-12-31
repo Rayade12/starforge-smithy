@@ -53,7 +53,7 @@ function loadPrefs() {
 
 // ---------- 소리 ----------
 let ac;
-function tone(freqs, dur = 0.12, type = 'triangle', gap = 0.09) {
+function tone(freqs, dur = 0.12, type = 'triangle', gap = 0.09, vol = 0.12) {
   if (prefs.muted) return;
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
@@ -63,7 +63,7 @@ function tone(freqs, dur = 0.12, type = 'triangle', gap = 0.09) {
       const t = ac.currentTime + i * gap;
       o.type = type;
       o.frequency.setValueAtTime(f, t);
-      g.gain.setValueAtTime(0.12, t);
+      g.gain.setValueAtTime(vol, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + dur);
       o.connect(g).connect(ac.destination);
       o.start(t);
@@ -74,6 +74,8 @@ function tone(freqs, dur = 0.12, type = 'triangle', gap = 0.09) {
 const SFX = {
   hit: () => sound('hit') || tone([180], 0.08, 'square'),
   success: () => sound('success') || tone([523, 659, 784, 1046], 0.16),
+  /** 강화 성공: 맑은 종소리가 도미솔도로 올라감. +10 부터는 음악도 함께. */
+  bright: (big) => { tone([1047, 1319, 1568, 2093], 0.5, 'sine', 0.08, 0.2); if (big) sound('great'); },
   great: () => sound('great') || SFX.success(),
   keep: () => sound('keep') || tone([330, 300], 0.14),
   down: () => sound('down') || tone([392, 330, 262], 0.16, 'sawtooth'),
@@ -632,11 +634,13 @@ function doEnchant() {
   renderAnvil();
   const art = $('weaponArt');
   art.className = 'weapon hit';
-  SFX.hit();
+  // 성공이면 누르는 순간부터 밝은 소리, 실패면 모루 소리 뒤에 결과 소리
+  const won = result.outcome === 'success';
+  if (won) SFX.bright(result.to >= 10); else SFX.hit();
   sparks(6);
   setTimeout(() => {
     art.className = 'weapon ' + (result.outcome === 'success' ? 'up' : result.outcome === 'destroy' ? 'boom' : 'hit');
-    SFX[result.outcome === 'success' && result.to >= 10 ? 'great' : result.outcome]();
+    if (!won) SFX[result.outcome]();
     if (result.outcome === 'success') sparks(14 + result.to, glowTier(result.to).color || undefined);
     const res = $('result');
     res.className = 'result ' + result.outcome;
